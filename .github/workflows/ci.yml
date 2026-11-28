@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: omnidesk
+          POSTGRES_PASSWORD: ci-owner-password
+          POSTGRES_DB: omnidesk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U omnidesk" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      JWT_SECRET: ci-only-jwt-secret-not-used-in-tests-xxxxxxxxxxxxxxxx
+      SECRET_ENCRYPTION_KEYS: k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DATABASE_URL: postgresql+asyncpg://omnidesk_app:ci-app-password@localhost:5432/omnidesk
+      DATABASE_SYSTEM_URL: postgresql+asyncpg://omnidesk:ci-owner-password@localhost:5432/omnidesk
+      TEST_DATABASE_URL: postgresql+asyncpg://omnidesk_app:ci-app-password@localhost:5432/omnidesk_test
+      TEST_DATABASE_SYSTEM_URL: postgresql+asyncpg://omnidesk:ci-owner-password@localhost:5432/omnidesk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Create least-privilege runtime role
+        run: |
+          PGPASSWORD=ci-owner-password psql -h localhost -U omnidesk -d omnidesk_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE omnidesk_app LOGIN PASSWORD 'ci-app-password' NOSUPERUSER NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE omnidesk_test TO omnidesk_app;
+          SQL
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests migrations
+      - run: uv run pytest -q --timeout 120
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Python dependency audit
+        working-directory: apps/api
+        run: uvx pip-audit --strict --progress-spinner off -r <(uv export --frozen --no-dev --no-hashes)
+      - name: Node dependency audit
+        working-directory: apps/web
+        run: npm audit --omit=dev --audit-level=high
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
