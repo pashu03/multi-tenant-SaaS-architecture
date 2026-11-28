@@ -13,7 +13,8 @@ This document is the human-readable reference and the source of truth for the we
 | IDs | UUID strings (time-ordered UUIDv7) |
 | Tenancy | Every tenant resource lives under `/api/v1/workspaces/{workspace_id}/…`. The API validates membership + permission on **every** request; the ID in the URL is never trusted on its own. |
 | Pagination | Cursor based: `?limit=25&cursor=<opaque>` → `{ "items": [...], "next_cursor": "…" \| null }` (max `limit` = 100) |
-| Errors | RFC 9457 `application/problem+json`: `{ "type", "title", "status", "detail", "code", "errors"? }`. `code` is stable and machine-readable (e.g. `invalid_credentials`). `errors` holds field errors for 422: `[{ "loc": ["body","email"], "msg": "…" }]` |
+| Errors | RFC 9457 `application/problem+json`: `{ "type", "title", "status", "detail", "code", "errors"? }`. `code` is stable and machine-readable (e.g. `invalid_credentials`). `errors` holds field errors for 422: `[{ "loc": ["body","email"], "msg": "…" }]`. Request-shape validation failures use `code: "validation_error"`. A few codes are reused across endpoints with endpoint-specific meaning (e.g. `personal_workspace`), so clients should show `detail` for those |
+| Non-members | Any `/workspaces/{workspace_id}/…` route returns `404 code=workspace_not_found` when the caller is not a member (never 403, so workspace existence is not revealed) |
 | Rate limits | 429 with `Retry-After` header and `code: "rate_limited"` |
 
 ### Authentication & CSRF
@@ -76,7 +77,7 @@ Admins cannot change or remove the owner, and cannot grant `owner`.
   ]
 }
 ```
-Module keys: `overview, assistant, applications, mcp_marketplace, mcp_servers, agents, workflows, search, tasks, calendar, knowledge, activity, executions, analytics, team, settings, billing, help`. Status: `available | planned`.
+Module keys: `overview, assistant, applications, mcp_marketplace, mcp_servers, agents, workflows, search, tasks, calendar, knowledge, activity, executions, analytics, team, settings, billing, help`. Status: `available | planned`. `phase` is the roadmap phase for `planned` modules and `null` for `available` ones.
 Only providers with configured credentials appear in `oauth_providers`.
 
 ### `GET /api/v1/plans` (public)
@@ -148,13 +149,13 @@ OAuth accounts link to an existing user only when the provider asserts a **verif
 | `POST /workspaces` | (any verified user, subject to plan limit) | `{ name }` | `201 WorkspaceDetail` (type `team`, caller is owner) |
 | `GET /workspaces/{id}` | `workspace.read` | – | `200 WorkspaceDetail` |
 | `PATCH /workspaces/{id}` | `workspace.update` | `{ name?, slug? }` (slug: 3–48 chars, `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`) | `200 WorkspaceDetail` (409 `slug_taken`) |
-| `DELETE /workspaces/{id}` | `workspace.delete` | `{ confirm: "<slug>" }` | `204` (personal workspaces cannot be deleted: 409 `personal_workspace`) |
+| `DELETE /workspaces/{id}` | `workspace.delete` | `{ confirm: "<slug>" }` | `204` (personal workspaces cannot be deleted: 409 `personal_workspace`; wrong confirmation: 422 `confirmation_mismatch`) |
 | `GET /workspaces/{id}/overview` | `workspace.read` | – | `200 Overview` (below) |
 | `GET /workspaces/{id}/members` | `members.read` | – | `200 [{ user_id, email, full_name, avatar_url, role, joined_at }]` |
 | `PATCH /workspaces/{id}/members/{user_id}` | `members.manage` | `{ role }` | `200 Member` |
 | `DELETE /workspaces/{id}/members/{user_id}` | `members.manage` (or self, to leave) | – | `204` (409 `last_owner`) |
 | `GET /workspaces/{id}/invitations` | `members.invite` | – | `200 [{ id, email, role, invited_by, expires_at, created_at }]` |
-| `POST /workspaces/{id}/invitations` | `members.invite` | `{ email, role }` (`admin \| member \| viewer`) | `201 Invitation` (409 `already_member`, 402 `plan_limit`) |
+| `POST /workspaces/{id}/invitations` | `members.invite` | `{ email, role }` (`admin \| member \| viewer`; only owners may invite admins) | `201 Invitation` (409 `already_member`, 409 `personal_workspace` — invitations need a team workspace, 402 `plan_limit`, 403 `forbidden`) |
 | `DELETE /workspaces/{id}/invitations/{inv_id}` | `members.invite` | – | `204` |
 | `GET /workspaces/{id}/audit-logs?limit&cursor&action` | `audit.read` | – | `200 Page<AuditLog>` |
 | `GET /invitations/{token}` | (public) | – | `200 { workspace_name, inviter_name, email, role, expires_at }` (404 `invitation_not_found`) |
