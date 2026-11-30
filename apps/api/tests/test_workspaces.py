@@ -152,7 +152,11 @@ async def test_catalog_is_honest(make_user: Any) -> None:
     user = await make_user()
     items = (await user.get("/api/v1/integrations/catalog")).json()
     available = {i["key"] for i in items if i["status"] == "available"}
-    assert available == {"custom_mcp"}  # nothing is claimed as available unless implemented
+    # Nothing is claimed as available unless implemented: the MCP gateway plus the native connectors.
+    from omnidesk.integrations.base import REGISTRY
+    assert available == {"custom_mcp", *REGISTRY}
+    assert set(REGISTRY) == {"github", "gmail", "linkedin", "google_calendar", "google_drive", "google_sheets",
+                             "telegram"}
     assert {i["key"] for i in items} >= {"gmail", "github", "google_calendar", "linkedin", "slack", "stripe"}
     dev = (await user.get("/api/v1/integrations/catalog?category=developer&q=git")).json()
     assert {i["key"] for i in dev} == {"github", "gitlab"}

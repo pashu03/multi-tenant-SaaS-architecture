@@ -32,14 +32,68 @@ from the process environment, then from the repository `.env`. Template: [`.env.
 
 ## Email
 
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`. When
-`SMTP_HOST` is empty, emails are logged instead of sent (development only).
+One switch, `EMAIL_MODE`, decides where verification, password-reset and invitation emails go:
 
-## Social login (optional)
+| `EMAIL_MODE` | Behaviour | Settings used |
+|---|---|---|
+| `mock` (default) | Every email is caught by the local **Mailpit** inbox at <http://localhost:8025>; nothing reaches real inboxes. The web app shows a "Test mode" note linking there. | `MOCK_SMTP_HOST` (`localhost`), `MOCK_SMTP_PORT` (`1025`), `MOCK_INBOX_URL` |
+| `real` | Emails are delivered to the address each person registered with. Required in production. | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS` (port 587) or `SMTP_SSL` (port 465), `EMAIL_FROM` |
 
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. A provider
-appears in the UI only when both its values are set. Register these redirect URIs:
-`{API_BASE_URL}/api/v1/auth/oauth/google/callback` and `…/github/callback`.
+`EMAIL_FROM` must be an address your provider allows you to send from. With `EMAIL_MODE=real`
+the API refuses to start if the SMTP username or password is missing.
+
+**Gmail for testing real delivery** (~500 emails/day): turn on 2-Step Verification, create an
+App Password at <https://myaccount.google.com/apppasswords>, then set `SMTP_HOST=smtp.gmail.com`,
+`SMTP_PORT=587`, `SMTP_STARTTLS=true`, `SMTP_USERNAME=you@gmail.com`, `SMTP_PASSWORD=<app password>`,
+`EMAIL_FROM=OmniDesk AI <you@gmail.com>`. For production, use a transactional provider (Brevo,
+Resend, Postmark, Amazon SES) with SPF/DKIM on your own domain.
+
+Check delivery any time with `cd apps/api && uv run python -m omnidesk.cli send-test-email you@example.com`.
+
+## Social login and app connections (optional)
+
+| Variable | Used for |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Sign in with Google" and connecting Gmail, Google Calendar, Drive and Sheets |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Sign in with GitHub" and connecting GitHub |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | Connecting LinkedIn |
+| `CONNECTOR_TIMEOUT_SECONDS` (`20`), `CONNECTOR_MAX_RESULT_BYTES` (`262144`) | Provider call timeout and stored result cap |
+
+A sign-in button or a Connect button works only when both values for that provider are set;
+otherwise the app shows "Setup needed". Telegram needs no server configuration: each person pastes
+their own bot token from @BotFather.
+
+Redirect URIs to register with each provider (`{API_BASE_URL}` is e.g. `http://localhost:3000`):
+
+* **Google Cloud** (OAuth client of type "Web application"): `{API_BASE_URL}/api/v1/auth/oauth/google/callback`
+  and `{API_BASE_URL}/api/v1/connections/oauth/google/callback`. Enable the Gmail, Google Calendar,
+  Google Drive and Google Sheets APIs, and add your test users on the OAuth consent screen while
+  the app is in testing.
+* **GitHub** (OAuth App): set the *Authorization callback URL* to `{API_BASE_URL}/api/v1/` — GitHub
+  accepts any redirect under it, so one app serves both sign-in and connections.
+* **LinkedIn** (developer app, *Auth* tab): `{API_BASE_URL}/api/v1/connections/oauth/linkedin/callback`;
+  add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn".
+
+## AI assistant
+
+The assistant talks to any **OpenAI-compatible** Chat Completions API. The default is Google Gemini
+(free key at <https://aistudio.google.com/apikey>); Groq, OpenRouter or a local Ollama work by changing
+the base URL, key and model.
+
+| Variable | Default | Description |
+|---|---|---|
+| `AI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Provider endpoint (Ollama: `http://localhost:11434/v1/`) |
+| `AI_API_KEY` | empty | Provider key. Empty = the assistant shows "not switched on" (use any value for Ollama) |
+| `AI_MODEL` | `gemini-3.5-flash-lite` | Model id at that provider |
+| `AI_FALLBACK_MODELS` | empty | Comma-separated models tried when the main one is overloaded (HTTP 5xx) |
+| `AI_REASONING_EFFORT` | empty | Optional `low` / `medium` / `high` where the provider supports it |
+| `AI_MAX_TOKENS` | empty | Optional output cap per request |
+| `ASSISTANT_MAX_TOOL_ROUNDS` | `8` | Model requests allowed per message before the assistant stops |
+| `ASSISTANT_MAX_TOOLS` | `100` | Tools offered per request |
+
+Usage is capped per workspace by the plan's `ai_credits_monthly` (one credit = one model request).
+For offline end-to-end testing without a key, run `uv run python scripts/fake_llm_server.py` and start
+the API with `AI_API_KEY=fake AI_BASE_URL=http://127.0.0.1:8899/v1/`.
 
 ## MCP Gateway
 

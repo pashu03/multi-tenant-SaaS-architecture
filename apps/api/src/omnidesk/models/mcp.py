@@ -78,7 +78,10 @@ class McpTool(Base):
     __tablename__ = "mcp_tools"
     __table_args__ = (
         UniqueConstraint("server_id", "name", name="uq_mcp_tools_server_name"),
+        UniqueConstraint("connection_id", "name", name="uq_mcp_tools_connection_name"),
         Index("ix_mcp_tools_workspace_qualified", "workspace_id", "qualified_name", unique=True),
+        # A tool comes from exactly one source: a custom MCP server or a native app connection.
+        CheckConstraint("(server_id IS NULL) <> (connection_id IS NULL)", name="single_source"),
         CheckConstraint("policy IN ('allow','require_approval','deny')", name="policy"),
         CheckConstraint("review_state IN ('new','approved','changed')", name="review_state"),
     )
@@ -86,8 +89,10 @@ class McpTool(Base):
     id: Mapped[UUIDPk]
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
-    server_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("mcp_servers.id", ondelete="CASCADE"), nullable=False, index=True)
+    server_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("mcp_servers.id", ondelete="CASCADE"), nullable=True, index=True)
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_connections.id", ondelete="CASCADE"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     qualified_name: Mapped[str] = mapped_column(String(180), nullable=False)
     title: Mapped[str | None] = mapped_column(String(255))
@@ -124,6 +129,8 @@ class McpExecution(Base):
         UUID(as_uuid=True), ForeignKey("mcp_servers.id", ondelete="SET NULL"))
     tool_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("mcp_tools.id", ondelete="SET NULL"))
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_connections.id", ondelete="SET NULL"), index=True)
     server_name: Mapped[str] = mapped_column(String(80), nullable=False)
     tool_name: Mapped[str] = mapped_column(String(128), nullable=False)
     qualified_name: Mapped[str] = mapped_column(String(180), nullable=False)

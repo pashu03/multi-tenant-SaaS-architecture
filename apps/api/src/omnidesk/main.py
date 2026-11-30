@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from omnidesk import __version__
-from omnidesk.api.routes import auth, mcp, me, platform, workspaces
+from omnidesk.api.routes import agents, assistant, auth, connections, mcp, me, platform, workspaces
 from omnidesk.api.state import Services, build_services
 from omnidesk.core.config import Settings, get_settings
 from omnidesk.core.errors import install_error_handlers
@@ -77,7 +77,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
-    for module in (platform, auth, me, workspaces, mcp):
+    for module in (platform, auth, me, workspaces, mcp, connections, assistant, agents):
         app.include_router(module.router)
     return app
 

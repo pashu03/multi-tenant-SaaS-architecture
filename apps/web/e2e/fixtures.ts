@@ -40,6 +40,9 @@ export const workspace = {
     "members.invite",
     "members.manage",
     "integrations.read",
+    "integrations.connect",
+    "integrations.manage",
+    "agents.create",
     "mcp.read",
     "mcp.manage",
     "mcp.execute",
@@ -171,13 +174,14 @@ const meta = {
     { key: "overview", status: "available" },
     { key: "mcp_servers", status: "available" },
     { key: "applications", status: "available" },
-    { key: "assistant", status: "planned", phase: 4 },
+    { key: "assistant", status: "available" },
   ],
 };
 
 const overview = {
   mcp: { servers: 1, healthy: 1, unhealthy: 0, tools_total: 2, tools_enabled: 1, tools_needing_review: 1 },
   executions: { last_24h: 3, failed_24h: 0, pending_approvals: 1 },
+  apps: { connected: 0, mine: 0, mine_expired: 0 },
   recent_executions: [pendingExecution],
   recent_activity: [],
   members: 1,
@@ -222,6 +226,7 @@ export async function mockApi(page: Page) {
     }
     if (path === `${ws}/mcp/executions/exec-1`) return json(route, approved ? succeededExecution : pendingExecution);
     if (path.startsWith(`${ws}/mcp/executions`)) return json(route, { items: [approved ? succeededExecution : pendingExecution], next_cursor: null });
+    if (path === `${ws}/connections`) return json(route, []);
     if (path === "/integrations/catalog") return json(route, []);
     return json(route, { code: "not_found", detail: `No fixture for ${method} ${path}` }, 404);
   });

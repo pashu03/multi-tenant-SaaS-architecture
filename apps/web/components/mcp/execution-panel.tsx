@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { errorMessage, messageForCode } from "@/lib/api/errors";
 import type { Execution, ToolContentItem } from "@/lib/api/types";
 import { formatDateTime, formatDuration, humanize } from "@/lib/format";
-import { useApproval, useExecution } from "@/lib/queries";
+import { useApproval, useExecution, useMe } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 function approxBytes(base64: string) {
@@ -61,7 +61,10 @@ export function ExecutionPanel({ execution: initial, compact = false }: { execut
   const query = useExecution(workspaceId, initial.id, initial);
   const execution = query.data ?? initial;
   const { approve, reject } = useApproval(workspaceId);
-  const canApprove = can("mcp.approve");
+  const me = useMe();
+  // Actions on a personal app connection are confirmed by its owner; MCP-server calls by owners/admins.
+  const viaApp = Boolean(execution.connection_id);
+  const canApprove = viaApp ? execution.requested_by?.id === me.data?.id : can("mcp.approve");
 
   return (
     <div className="space-y-4">
@@ -79,7 +82,7 @@ export function ExecutionPanel({ execution: initial, compact = false }: { execut
           <div className="flex items-start gap-2 text-sm">
             <Clock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <p>
-              This tool&apos;s policy requires approval before it runs.{" "}
+              {viaApp ? "This action needs your confirmation before it runs. " : "This tool's policy requires approval before it runs. "}
               {canApprove
                 ? "Review the arguments below, then approve or reject."
                 : "An owner or admin needs to approve it — you'll see the result here once they do."}
@@ -145,7 +148,7 @@ export function ExecutionPanel({ execution: initial, compact = false }: { execut
           <Meta label="Created" value={formatDateTime(execution.created_at)} />
           <Meta label="Started" value={formatDateTime(execution.started_at)} />
           <Meta label="Finished" value={formatDateTime(execution.finished_at)} />
-          <Meta label="Server" value={execution.server_name} />
+          <Meta label={execution.connection_id ? "App" : "Server"} value={execution.server_name} />
         </dl>
       )}
     </div>

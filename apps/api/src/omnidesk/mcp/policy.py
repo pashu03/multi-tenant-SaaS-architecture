@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from omnidesk.models import McpServer, McpTool
+from omnidesk.models import AppConnection, McpServer, McpTool
 
 
 class ExecutionBlocked(Exception):
@@ -36,4 +36,17 @@ def evaluate(server: McpServer, tool: McpTool, now: datetime) -> Decision:
         raise ExecutionBlocked("tool_disabled", "This tool is disabled.")
     if tool.policy == "deny":
         raise ExecutionBlocked("tool_denied", "Workspace policy denies this tool.")
+    return Decision(needs_approval=tool.policy == "require_approval")
+
+
+def evaluate_connection(connection: AppConnection, tool: McpTool) -> Decision:
+    """Same rules for native app connections. Ownership is checked by the API layer."""
+    if connection.status == "expired":
+        raise ExecutionBlocked("connection_expired", "This app's authorization expired. Reconnect it.")
+    if not tool.is_available:
+        raise ExecutionBlocked("tool_unavailable", "This app no longer provides this action.")
+    if not tool.enabled:
+        raise ExecutionBlocked("tool_disabled", "This action is turned off.")
+    if tool.policy == "deny":
+        raise ExecutionBlocked("tool_denied", "Your policy denies this action.")
     return Decision(needs_approval=tool.policy == "require_approval")

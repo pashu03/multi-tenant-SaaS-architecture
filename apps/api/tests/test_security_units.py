@@ -155,6 +155,10 @@ def test_password_hashing_and_policy() -> None:
     assert validate_password_strength("alllowercaseletters") is not None
     assert validate_password_strength("adalovelace-2026", "adalovelace@example.com") is not None
     assert validate_password_strength("Correct-Horse-42", "ada@example.com") is None
+    # Minimum is 8 characters; symbols such as * and + count toward the character mix.
+    assert validate_password_strength("Abc*12+") is not None  # 7 chars
+    assert validate_password_strength("Abc*12+x") is None  # 8 chars
+    assert validate_password_strength("pass*word+") is None  # lowercase + symbols only
 
 
 def test_uuid7_is_time_ordered_and_valid() -> None:

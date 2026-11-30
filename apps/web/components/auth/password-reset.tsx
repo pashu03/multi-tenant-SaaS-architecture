@@ -15,6 +15,7 @@ import { authApi } from "@/lib/api/endpoints";
 import { errorMessage, hasCode } from "@/lib/api/errors";
 import { passwordIssues } from "@/lib/password";
 import { AuthCard, FormAlert, PasswordInput, PasswordStrengthMeter } from "./auth-ui";
+import { MockInboxNotice } from "./mock-inbox-notice";
 
 const forgotSchema = z.object({ email: z.email("Enter a valid email address") });
 
@@ -33,6 +34,7 @@ export function ForgotPasswordForm() {
               to reset its password.
             </p>
           </div>
+          <MockInboxNotice />
           <Button variant="outline" asChild className="w-full">
             <Link href="/login">Back to sign in</Link>
           </Button>

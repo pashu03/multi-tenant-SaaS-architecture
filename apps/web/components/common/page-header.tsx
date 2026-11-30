@@ -40,7 +40,7 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section className={cn("space-y-3", className)}>
+    <section aria-label={typeof title === "string" ? title : undefined} className={cn("space-y-3", className)}>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="space-y-0.5">
           <h2 className="text-sm font-semibold">{title}</h2>

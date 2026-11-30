@@ -40,10 +40,16 @@ def password_needs_rehash(password_hash: str) -> bool:
     return _hasher.check_needs_rehash(password_hash)
 
 
+PASSWORD_MIN_LENGTH = 8
+
+
 def validate_password_strength(password: str, email: str | None = None) -> str | None:
-    """Return an error message, or None if acceptable."""
-    if len(password) < 10:
-        return "Password must be at least 10 characters."
+    """Return an error message, or None if acceptable.
+
+    Any printable character is allowed, including symbols such as * + ! @ # $ %.
+    """
+    if len(password) < PASSWORD_MIN_LENGTH:
+        return f"Password must be at least {PASSWORD_MIN_LENGTH} characters."
     if len(password) > 128:
         return "Password must be at most 128 characters."
     classes = sum([

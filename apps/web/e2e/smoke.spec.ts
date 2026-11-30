@@ -24,7 +24,7 @@ test.describe("public pages", () => {
     await page.getByLabel("Work email").fill("ada@example.com");
     await page.getByLabel("Password", { exact: true }).fill("short");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText("Use at least 10 characters")).toBeVisible();
+    await expect(page.getByText("Use at least 8 characters")).toBeVisible();
   });
 
   test("protected routes redirect to sign in", async ({ page }) => {

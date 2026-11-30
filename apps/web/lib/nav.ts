@@ -55,7 +55,7 @@ export const MODULES: ModuleDef[] = [
     icon: Sparkles,
     group: "workspace",
     phase: 4,
-    implemented: false,
+    implemented: true,
     summary: "A conversational command center that plans and runs actions across your connected tools.",
     planned: [
       "Streaming, multi-turn conversations with your choice of AI provider (bring your own key)",
@@ -108,7 +108,7 @@ export const MODULES: ModuleDef[] = [
     icon: Bot,
     group: "automate",
     phase: 5,
-    implemented: false,
+    implemented: true,
     summary: "Bounded, permission-controlled agents with their own instructions, tools and limits.",
     planned: [
       "No-code agent builder: instructions, model, tools, knowledge and memory",

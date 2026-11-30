@@ -64,6 +64,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Skip the automatic refresh-and-retry on 401 (used by auth endpoints). */
   skipAuthRefresh?: boolean;
+  /** Accept header (defaults to JSON). */
+  accept?: string;
 }
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -92,8 +94,12 @@ async function parseError(response: Response): Promise<ApiError> {
   }
   const retryAfterHeader = response.headers.get("retry-after");
   const retryAfter = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : null;
-  const fallbackCode =
-    response.status === 404
+  // The API always answers with problem+json. A 5xx without a JSON body comes from the
+  // web server's /api proxy itself (backend down or unreachable), not from the API.
+  const proxyFailure = response.status >= 500 && !contentType.includes("json");
+  const fallbackCode = proxyFailure
+    ? "network_error"
+    : response.status === 404
       ? "not_found"
       : response.status === 403
         ? "forbidden"
@@ -116,7 +122,7 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function rawRequest(path: string, options: RequestOptions): Promise<Response> {
   const method = options.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: options.accept ?? "application/json" };
   let body: BodyInit | undefined;
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -215,4 +221,51 @@ export function fieldErrorMap(error: ApiError): Record<string, string> {
     if (key && !map[key]) map[key] = item.msg;
   }
   return map;
+}
+
+export interface StreamEvent {
+  event: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * POST and consume a Server-Sent Events response (used by the AI assistant).
+ * Validation errors arrive as normal JSON problems and are thrown as `ApiError` before any event.
+ */
+export async function streamEvents(
+  path: string,
+  options: { body?: unknown; signal?: AbortSignal; onEvent: (event: StreamEvent) => void },
+): Promise<void> {
+  const request: RequestOptions = { method: "POST", body: options.body, signal: options.signal, accept: "text/event-stream" };
+  let response = await rawRequest(path, request);
+  if (response.status === 401 && (await refreshSession())) response = await rawRequest(path, request);
+  if (!response.ok) throw await parseError(response);
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const chunk = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      let event = "message";
+      let data = "";
+      for (const line of chunk.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (data) {
+        try {
+          options.onEvent({ event, data: JSON.parse(data) as Record<string, unknown> });
+        } catch {
+          // Ignore a malformed event rather than abort the whole answer.
+        }
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
 }

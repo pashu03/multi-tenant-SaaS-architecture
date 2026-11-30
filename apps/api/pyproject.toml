@@ -24,6 +24,7 @@ dependencies = [
     "jsonschema>=4.25",
     "structlog>=26.1",
     "python-multipart>=0.0.20",
+    "openai>=3.60.0",
 ]
 
 [dependency-groups]

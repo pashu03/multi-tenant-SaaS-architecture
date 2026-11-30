@@ -11,12 +11,27 @@ applications, APIs and MCP servers, then work with them from one secure, AI-powe
 |---|---|---|
 | 1 — Foundation | Auth (email + Google/GitHub), workspaces, RBAC, invitations, audit log, data export/deletion, RLS tenant isolation, design system, landing page, app shell, dashboard, settings | ✅ Implemented and tested |
 | 2 — MCP Gateway | Custom MCP servers (Streamable HTTP/SSE), discovery, tool registry with change detection, per-tool policies, human approvals, execution logs, health monitoring, SSRF protection | ✅ Implemented and tested (MCP OAuth still to do) |
-| 3–8 | Native integrations, AI Command Center, agents and workflows, knowledge/RAG, billing, admin, production hardening | Designed, not built. See [docs/ROADMAP.md](docs/ROADMAP.md) |
+| 3 — App connections | GitHub, Gmail, LinkedIn, Google Calendar, Google Drive, Google Sheets, Telegram: personal OAuth/token connections, encrypted tokens with refresh and revocation, actions through the same policy/approval engine | ✅ Implemented and tested against provider fakes; live use needs your OAuth credentials ([docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)) |
+| 4 — AI Assistant | Streaming assistant on any OpenAI-compatible model (default Google Gemini) that uses your connected apps and MCP tools through the same policy/approval engine, with plan credits | ✅ Implemented and tested; set `AI_API_KEY` (free Gemini key) to use it |
+| 5 — AI Agents | Saved agents with instructions, chosen tools, approval modes, step limits and workspace sharing; each runner uses their own accounts | ✅ Implemented and tested (verified live with Gemini) |
+| 5–8 | Workflow automation, MCP marketplace, knowledge/RAG, billing, admin, production hardening | Designed, not built. See [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 Everything shown in the product reflects real data. Modules that aren't built yet are labelled
 "planned" in the navigation and the integration catalogue. Nothing is faked.
 
 ## Quick start (Docker + local dev)
+
+**One command** (after the first-time setup below): from the repository root run
+
+```bash
+npm run dev        # starts Docker if needed, Postgres/Redis/Mailpit, migrations, API :8000 and web :3000
+npm run dev:down   # stops the database containers (Ctrl+C already stops the API and web app)
+```
+
+First-time setup: `python scripts/generate_secrets.py`, then `cd apps/api && uv sync`. The web
+dependencies are installed automatically on the first `npm run dev`.
+
+Manual steps, if you prefer separate terminals:
 
 Prerequisites: Docker, Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js 24.
 

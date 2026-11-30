@@ -74,11 +74,19 @@ class Settings(BaseSettings):
     redis_url: str | None = None
 
     # ---- Email -----------------------------------------------------------
+    # EMAIL_MODE is the single switch:
+    #   mock -> every email is caught by the local Mailpit inbox (http://localhost:8025); nothing leaves the PC
+    #   real -> emails are delivered to the recipient's actual inbox through the SMTP_* provider below
+    email_mode: Literal["mock", "real"] = "mock"
+    mock_smtp_host: str = "localhost"
+    mock_smtp_port: int = 1025
+    mock_inbox_url: str = "http://localhost:8025"
     smtp_host: str | None = None
-    smtp_port: int = 1025
+    smtp_port: int = 587
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
-    smtp_starttls: bool = False
+    smtp_starttls: bool = True   # port 587
+    smtp_ssl: bool = False       # port 465 (implicit TLS); use instead of STARTTLS
     email_from: str = "OmniDesk AI <no-reply@omnidesk.local>"
 
     # ---- Social login ----------------------------------------------------
@@ -86,6 +94,29 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     github_client_id: str | None = None
     github_client_secret: SecretStr | None = None
+
+    # ---- App connections (Phase 3) ---------------------------------------
+    # Google and GitHub connections reuse the social-login OAuth clients above.
+    linkedin_client_id: str | None = None
+    linkedin_client_secret: SecretStr | None = None
+    connector_timeout_seconds: float = 20.0
+    connector_max_result_bytes: int = 256 * 1024
+
+    # ---- AI Assistant (Phase 4) ------------------------------------------
+    # Any OpenAI-compatible Chat Completions API; the default is Google Gemini. One platform key serves
+    # every workspace; usage is capped per plan (`ai_credits_monthly`, one credit = one model request).
+    # Without a key the assistant shows "not switched on".
+    ai_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    ai_api_key: SecretStr | None = None
+    ai_model: str = "gemini-3.5-flash-lite"
+    # Tried in order when the main model is overloaded (HTTP 5xx before any output).
+    ai_fallback_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    ai_reasoning_effort: str | None = None  # e.g. low | medium | high; unset = the model's default
+    ai_max_tokens: int | None = None
+    ai_timeout_seconds: float = 120.0
+    assistant_max_tool_rounds: int = 8
+    assistant_max_tools: int = 100
+    assistant_tool_result_chars: int = 20_000
 
     # ---- MCP Gateway -----------------------------------------------------
     mcp_allow_http: bool = False
@@ -103,7 +134,7 @@ class Settings(BaseSettings):
     # ---- Rate limits (per window) ---------------------------------------
     auth_rate_limit_per_minute: int = 10
 
-    @field_validator("cors_origins", "platform_admin_emails", mode="before")
+    @field_validator("cors_origins", "platform_admin_emails", "ai_fallback_models", mode="before")
     @classmethod
     def _csv(cls, value: object) -> object:
         return _split_csv(value)
@@ -113,12 +144,14 @@ class Settings(BaseSettings):
     def _lower(cls, value: list[str]) -> list[str]:
         return [v.lower() for v in value]
 
-    @field_validator("redis_url", "smtp_host", "google_client_id", "github_client_id", mode="before")
+    @field_validator("redis_url", "smtp_host", "google_client_id", "github_client_id", "linkedin_client_id",
+                     "ai_reasoning_effort", mode="before")
     @classmethod
     def _empty_to_none(cls, value: object) -> object:
         return None if value == "" else value
 
-    @field_validator("smtp_password", "google_client_secret", "github_client_secret", mode="before")
+    @field_validator("smtp_password", "google_client_secret", "github_client_secret", "linkedin_client_secret",
+                     "ai_api_key", mode="before")
     @classmethod
     def _empty_secret_to_none(cls, value: object) -> object:
         return None if value == "" else value
@@ -127,6 +160,14 @@ class Settings(BaseSettings):
     def _check(self) -> Settings:
         if len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
+        if self.email_mode == "real":
+            missing = [name for name, value in (("SMTP_HOST", self.smtp_host), ("SMTP_USERNAME", self.smtp_username),
+                                                ("SMTP_PASSWORD", self.smtp_password)) if not value]
+            if missing:
+                raise ValueError(f"EMAIL_MODE=real needs {', '.join(missing)} in .env "
+                                 "(or set EMAIL_MODE=mock to keep using the local Mailpit inbox)")
+            if self.smtp_ssl and self.smtp_starttls:
+                raise ValueError("Set only one of SMTP_SSL (port 465) or SMTP_STARTTLS (port 587)")
         if self.app_env == "production":
             problems = []
             if not self.cookie_secure:
@@ -135,6 +176,8 @@ class Settings(BaseSettings):
                 problems.append("MCP_ALLOW_HTTP and MCP_ALLOW_PRIVATE_NETWORKS must be false")
             if not self.app_base_url.startswith("https://"):
                 problems.append("APP_BASE_URL must use https")
+            if self.email_mode != "real":
+                problems.append("EMAIL_MODE must be real")
             if problems:
                 raise ValueError("Unsafe production configuration: " + "; ".join(problems))
         return self
@@ -150,6 +193,14 @@ class Settings(BaseSettings):
     @property
     def github_enabled(self) -> bool:
         return bool(self.github_client_id and self.github_client_secret)
+
+    @property
+    def assistant_enabled(self) -> bool:
+        return self.ai_api_key is not None
+
+    @property
+    def linkedin_enabled(self) -> bool:
+        return bool(self.linkedin_client_id and self.linkedin_client_secret)
 
 
 @lru_cache

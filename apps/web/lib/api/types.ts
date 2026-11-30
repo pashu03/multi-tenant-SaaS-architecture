@@ -64,6 +64,10 @@ export interface Meta {
     email_verification_required: boolean;
     oauth_providers: OAuthProviderInfo[];
     registration_open: boolean;
+  assistant_enabled?: boolean;
+    /** "mock": emails are caught by the local Mailpit inbox; "real": delivered to the recipient. */
+    email_delivery?: "mock" | "real";
+    mock_inbox_url?: string | null;
   };
   modules: ModuleInfo[];
 }
@@ -142,6 +146,9 @@ export type Permission =
   | "members.invite"
   | "members.manage"
   | "integrations.read"
+  | "integrations.connect"
+  | "integrations.manage"
+  | "agents.create"
   | "mcp.read"
   | "mcp.manage"
   | "mcp.execute"
@@ -227,6 +234,7 @@ export interface Overview {
     tools_needing_review: number;
   };
   executions: { last_24h: number; failed_24h: number; pending_approvals: number };
+  apps: { connected: number; mine: number; mine_expired: number };
   recent_executions: Execution[];
   recent_activity: AuditLog[];
   members: number;
@@ -258,6 +266,126 @@ export interface CatalogItem {
   status_note: string | null;
   docs_url: string | null;
   connect_via: "native" | "mcp";
+  /** One of the priority apps, listed first. */
+  priority: boolean;
+  /** Implemented natively and configured on this server: a Connect button works. */
+  connectable: boolean;
+  /** For platform admins: what to configure when a native connector isn't set up. */
+  setup_hint: string | null;
+}
+
+// ---------------------------------------------------------------- App connections
+
+export type ConnectionStatus = "active" | "expired" | "error";
+
+export interface Connection {
+  id: string;
+  connector_key: string;
+  connector_name: string;
+  slug: string;
+  account_label: string;
+  scopes: string[];
+  status: ConnectionStatus;
+  last_error: string | null;
+  last_used_at: ISODate | null;
+  created_at: ISODate;
+  owner: { id: string; email: string; full_name: string } | null;
+  is_mine: boolean;
+  tool_count: number;
+  enabled_tool_count: number;
+}
+
+// ---------------------------------------------------------------- AI assistant
+
+export interface AssistantTool {
+  name: string;
+  title: string;
+  source: string;
+  needs_approval: boolean;
+}
+
+export interface AssistantStatus {
+  enabled: boolean;
+  model: string;
+  credits_used: number;
+  credits_limit: number | null;
+  tools: AssistantTool[];
+}
+
+export type ConversationStatus = "idle" | "running" | "awaiting_approval";
+
+export interface Conversation {
+  id: string;
+  title: string;
+  status: ConversationStatus;
+  created_at: ISODate;
+  updated_at: ISODate;
+}
+
+export interface ChatPart {
+  type: "text" | "tool_call";
+  text?: string | null;
+  tool_use_id?: string | null;
+  name?: string | null;
+  title?: string | null;
+  source?: string | null;
+  arguments?: unknown;
+  status?: string | null;
+  error?: string | null;
+  execution?: Execution | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  parts: ChatPart[];
+  created_at: ISODate;
+}
+
+export interface ConversationDetail extends Conversation {
+  messages: ChatMessage[];
+}
+
+// ---------------------------------------------------------------- AI agents
+
+export type AgentApprovalMode = "policy" | "always" | "read_only";
+export type AgentVisibility = "private" | "workspace";
+
+export interface AgentToolOption {
+  key: string;
+  title: string;
+  app: string;
+  description: string;
+  read_only: boolean;
+  needs_approval: boolean;
+}
+
+export interface AgentInput {
+  name: string;
+  description: string;
+  instructions: string;
+  tools: string[];
+  approval_mode: AgentApprovalMode;
+  max_steps: number;
+  visibility: AgentVisibility;
+}
+
+export interface Agent extends AgentInput {
+  id: string;
+  created_by: { id: string; email: string; full_name: string } | null;
+  is_mine: boolean;
+  can_edit: boolean;
+  missing_tools: string[];
+  run_count: number;
+  last_run_at: ISODate | null;
+  created_at: ISODate;
+  updated_at: ISODate;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  connection: Connection;
+  error: McpErrorInfo | null;
 }
 
 // ---------------------------------------------------------------- MCP
@@ -353,7 +481,10 @@ export interface ToolDefinitionSnapshot {
 
 export interface McpTool {
   id: string;
-  server_id: string;
+  /** Set for tools from a custom MCP server… */
+  server_id: string | null;
+  /** …or for actions of a native app connection. */
+  connection_id?: string | null;
   server_name: string;
   name: string;
   qualified_name: string;
@@ -421,6 +552,7 @@ export interface ToolContentItem {
 export interface Execution {
   id: string;
   server_id: string | null;
+  connection_id?: string | null;
   server_name: string;
   tool_id: string | null;
   tool_name: string;

@@ -12,7 +12,9 @@ import {
   Inbox,
   LayoutGrid,
   type LucideIcon,
+  Plug,
   Plus,
+  TriangleAlert,
   RotateCcw,
   Server,
   Sparkles,
@@ -22,6 +24,7 @@ import {
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
+import { AppIcon } from "@/components/applications/app-icon";
 import { PageHeader } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
 import { ErrorState } from "@/components/common/states";
@@ -34,7 +37,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Overview as OverviewData, Permission, User, WorkspaceDetail } from "@/lib/api/types";
 import { firstName, formatNumber, humanize } from "@/lib/format";
 import { formatLimit, limitLabel } from "@/lib/plans";
-import { useMe, useOverview } from "@/lib/queries";
+import { useConnections, useMe, useOverview } from "@/lib/queries";
 import { useUIEvents, useUIStore, type OverviewWidgetKey } from "@/lib/stores/ui";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +88,7 @@ export function OverviewPage() {
         description={`Here's what's happening in ${workspace.name}. Everything below is live data from this workspace.`}
         actions={<CustomizeWidgets />}
       />
+      {overview.data && <ConnectAppsBanner apps={overview.data.apps} base={`/w/${workspaceId}`} />}
       {overview.isError ? (
         <ErrorState error={overview.error} onRetry={() => overview.refetch()} />
       ) : (
@@ -157,6 +161,83 @@ function FooterLink({ href, children }: { href: string; children: ReactNode }) {
     <Link href={href} className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-medium text-primary hover:underline">
       {children} <ArrowRight className="size-3" aria-hidden />
     </Link>
+  );
+}
+
+const PRIORITY_APPS: { key: string; name: string }[] = [
+  { key: "github", name: "GitHub" },
+  { key: "gmail", name: "Gmail" },
+  { key: "linkedin", name: "LinkedIn" },
+  { key: "google_calendar", name: "Google Calendar" },
+  { key: "google_drive", name: "Google Drive" },
+  { key: "google_sheets", name: "Google Sheets" },
+  { key: "telegram", name: "Telegram" },
+];
+
+/** First thing on the dashboard: get the person's own apps connected, or flag ones that need attention. */
+function ConnectAppsBanner({ apps, base }: { apps: OverviewData["apps"]; base: string }) {
+  if (apps.mine_expired > 0) {
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-danger/30 bg-danger/5 p-4">
+        <TriangleAlert className="size-5 text-danger" aria-hidden />
+        <p className="flex-1 text-sm">
+          <span className="font-medium">
+            {apps.mine_expired === 1 ? "One of your apps needs" : `${apps.mine_expired} of your apps need`} reconnecting.
+          </span>{" "}
+          The app stopped accepting OmniDesk&apos;s access, so its actions are paused.
+        </p>
+        <Button size="sm" asChild>
+          <Link href={`${base}/applications`}>Reconnect</Link>
+        </Button>
+      </div>
+    );
+  }
+  if (apps.mine > 0) return null;
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border bg-gradient-to-br from-primary/5 via-card to-card p-5 sm:flex-row sm:items-center">
+      <div className="flex -space-x-2">
+        {PRIORITY_APPS.map((app) => (
+          <span key={app.key} className="rounded-lg ring-2 ring-card">
+            <AppIcon appKey={app.key} name={app.name} />
+          </span>
+        ))}
+      </div>
+      <div className="flex-1">
+        <p className="font-semibold">Connect your apps</p>
+        <p className="text-sm text-muted-foreground">
+          Bring GitHub, Gmail, LinkedIn, Google Calendar, Drive, Sheets and Telegram into one place. You sign in on each
+          app&apos;s own site, and only you can use what you connect.
+        </p>
+      </div>
+      <Button asChild>
+        <Link href={`${base}/applications`}>
+          <Plug /> Connect apps
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+/** Widget for an app-backed feed: links to the real connection instead of showing sample data. */
+function AppWidget({ appKey, name, connectedBody, body, base }: {
+  appKey: string;
+  name: string;
+  body: string;
+  connectedBody: string;
+  base: string;
+}) {
+  const { workspaceId } = useWorkspaceContext();
+  const connections = useConnections(workspaceId);
+  const mine = (connections.data ?? []).find((c) => c.is_mine && c.connector_key === appKey);
+  return (
+    <div className="flex flex-1 flex-col gap-2 text-sm">
+      <div className="flex items-center gap-2">
+        <AppIcon appKey={appKey} name={name} size="sm" />
+        {mine ? <Pill tone="success">Connected</Pill> : <Pill tone="neutral">Not connected</Pill>}
+      </div>
+      <p className="text-xs text-muted-foreground">{mine ? connectedBody.replace("{account}", mine.account_label) : body}</p>
+      <FooterLink href={`${base}/applications`}>{mine ? `Open ${name}` : `Connect ${name}`}</FooterLink>
+    </div>
   );
 }
 
@@ -349,19 +430,33 @@ function WidgetBody({
       return <QuickActions base={base} canManageMcp={can("mcp.manage")} canInvite={can("members.invite")} />;
     case "email":
       return (
-        <ComingSoon
-          phase={3}
-          title="Connect Gmail or Outlook"
-          body="Native email connectors arrive in Phase 3. Until then this widget stays empty rather than showing sample mail."
+        <AppWidget
+          appKey="gmail"
+          name="Gmail"
+          base={base}
+          body="Connect Gmail to search, read, draft and send email from OmniDesk."
+          connectedBody="{account} is connected. Search, read, draft or send mail from its actions. An automatic inbox digest comes with the AI briefing."
         />
       );
     case "calendar":
       return (
-        <ComingSoon phase={3} title="Connect Google Calendar" body="See upcoming meetings and conflicts once calendar sync ships." />
+        <AppWidget
+          appKey="google_calendar"
+          name="Google Calendar"
+          base={base}
+          body="Connect Google Calendar to list upcoming events and create or cancel them."
+          connectedBody="{account} is connected. List upcoming events or create one from its actions."
+        />
       );
     case "github":
       return (
-        <ComingSoon phase={3} title="Connect GitHub" body="Assigned issues, pull requests and repository activity will appear here." />
+        <AppWidget
+          appKey="github"
+          name="GitHub"
+          base={base}
+          body="Connect GitHub to see repositories, issues, pull requests and notifications."
+          connectedBody="{account} is connected. List issues and pull requests, or open an issue from its actions."
+        />
       );
     case "briefing":
       return (

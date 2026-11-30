@@ -78,3 +78,14 @@ def argument_errors(schema: dict[str, Any], arguments: dict[str, Any]) -> list[d
     validator = Draft202012Validator(schema)
     return [{"loc": ["body", "arguments", *map(str, e.absolute_path)], "msg": e.message[:300]}
             for e in list(validator.iter_errors(arguments))[:20]]
+
+
+def normalize_data(data: Any, max_bytes: int) -> dict[str, Any]:
+    """Bound a native connector's JSON result into the same shape as a normalized MCP tool result."""
+    text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+    preview, truncated = _truncate_text(text, max_bytes)
+    structured: Any = data
+    if truncated:
+        structured = {"_truncated_preview": _truncate_text(text, 4096)[0]}
+    return {"is_error": False, "content": [{"type": "text", "text": preview}], "structured_content": structured,
+            "truncated": truncated}

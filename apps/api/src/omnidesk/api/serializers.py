@@ -48,7 +48,8 @@ def server_out(server: McpServer, *, tool_count: int = 0, enabled_tool_count: in
 
 def tool_out(tool: McpTool, server_name: str) -> s.McpToolOut:
     return s.McpToolOut(
-        id=tool.id, server_id=tool.server_id, server_name=server_name, name=tool.name,
+        id=tool.id, server_id=tool.server_id, connection_id=tool.connection_id, server_name=server_name,
+        name=tool.name,
         qualified_name=tool.qualified_name, title=tool.title, description=tool.description,
         input_schema=tool.input_schema, output_schema=tool.output_schema,
         annotations=s.ToolAnnotationsOut(**{k: v for k, v in (tool.annotations or {}).items()
@@ -64,7 +65,8 @@ def execution_out(execution: McpExecution, users: dict[uuid.UUID, s.UserRef]) ->
     error = (s.ExecutionErrorOut(code=execution.error_code, message=execution.error_message)
              if execution.error_code else None)
     return s.ExecutionOut(
-        id=execution.id, server_id=execution.server_id, server_name=execution.server_name,
+        id=execution.id, server_id=execution.server_id, connection_id=execution.connection_id,
+        server_name=execution.server_name,
         tool_id=execution.tool_id, tool_name=execution.tool_name, qualified_name=execution.qualified_name,
         status=execution.status, source=execution.source, arguments=execution.arguments,  # type: ignore[arg-type]
         result=execution.result, error=error,

@@ -30,32 +30,66 @@ A phase is complete only when every acceptance criterion is verified.
 | SSRF | Private/loopback/link-local/metadata blocked; DNS answers validated; connection pinned (rebinding-safe); enforced at registration and at connect time | ✅ `test_security_units.py`, `test_gateway_blocks_ssrf_at_connect_time` |
 | Not yet | MCP OAuth 2.1 (protected-resource metadata, dynamic client registration, token refresh); progress notifications and cancellation in the UI; per-tool role overrides | ⬜ → Phase 2b |
 
-## Phase 3 — Application integrations ⬜
+## Phase 3 — Application integrations 🟡
 
-Generic OAuth connection framework (per-provider scopes, encrypted refresh tokens, revocation,
-incremental sync cursors, provider webhooks). Native connectors: Gmail, Google Calendar, GitHub.
-LinkedIn is limited to "Share on LinkedIn", because LinkedIn's public API doesn't allow reading
-feeds or connections. Connector tools flow through the same policy and approval engine as MCP tools.
+Priority apps, in display order: GitHub, Gmail, LinkedIn, Google Calendar, Google Drive, Google
+Sheets, Telegram. Each person connects *their own* accounts; connections are personal even in team
+workspaces. Connector actions reuse the MCP tool registry, policy engine, approvals, quotas, rate
+limits, execution log and audit trail.
 
-*Acceptance*: connect/disconnect with real accounts. Token refresh and revocation are verified.
-Sync is incremental. Expired-token and provider rate-limit paths are tested with recorded fixtures.
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Framework | Connector registry; OAuth 2.0 authorization code + PKCE (state, verifier, workspace and user bound in a signed HttpOnly cookie); per-app scopes; granted-scope check; encrypted tokens via SecretStore; refresh with margin and on 401; revocation on disconnect | ✅ `test_connections.py` (fake provider APIs that record every request) |
+| Privacy | Only the owner runs a connection's actions, changes its policies, sees and confirms its executions; admins can remove others' connections (offboarding); leaving a workspace or deleting the account revokes and deletes the member's tokens | ✅ `test_connections_are_private_to_their_owner`, `test_member_cannot_remove_others_and_leaving_drops_their_apps` |
+| Safety | Read-only actions run directly; actions that send, post or change data require the owner's confirmation by default; Gmail header-injection guard; plan limit on connected apps | ✅ |
+| Connectors | GitHub (7 actions), Gmail (4), Google Calendar (4), Google Drive (3, read-only), Google Sheets (5), LinkedIn (profile + publish post), Telegram bot (4) | ✅ request/response contracts verified against fakes |
+| Failure paths | Expired/revoked token → connection marked expired, reconnect reactivates it; provider 429 reported with retry-after; missing permissions reported; denied consent and forged state rejected | ✅ |
+| UI | Applications page (priority apps first, connect via provider sign-in or bot token, per-action policies, run and confirm), dashboard banner and app widgets | ✅ `e2e/applications.spec.ts` |
+| Live accounts | Connect/disconnect against real Google, GitHub and LinkedIn accounts | ⬜ needs the operator's OAuth client credentials (see ENVIRONMENT.md); Telegram works with any bot token |
+| Not yet | Incremental background sync and provider webhooks (dashboard feeds); Outlook, Slack and the rest of the catalogue | ⬜ |
 
-**External dependencies**: Google Cloud OAuth client (Gmail scopes are restricted and need app
-verification for production), GitHub OAuth app, LinkedIn developer app.
+**External dependencies**: Google Cloud OAuth client (Gmail and Drive scopes are restricted: Google
+verifies the app before public launch), GitHub OAuth App, LinkedIn developer app with "Sign In with
+LinkedIn using OpenID Connect" and "Share on LinkedIn".
 
-## Phase 4 — AI Command Center ⬜
+## Phase 4 — AI Command Center 🟡
 
-Provider abstraction (OpenAI, Anthropic, Gemini, Ollama, OpenAI-compatible endpoints), BYO keys
-stored through `SecretStore`, capability detection (tool calling, streaming, context window),
-LangGraph planner/executor, streaming over SSE, conversation history, attachments, approvals for
-consequential tool calls, token and cost metering, tool-description injection screening, and
-context budgeting (only relevant tools and memories are sent).
+A streaming assistant on any OpenAI-compatible model API (default: Google Gemini,
+`gemini-3.5-flash-lite`, with configurable fallback models) and one platform key. The loop runs in
+the OmniDesk API so every tool call goes through the backend's own policy engine. Conversations are
+stored in a provider-neutral format; provider data that must be echoed back (Gemini thought
+signatures on tool calls) is kept with each call.
 
-*Acceptance*: a multi-step task across two servers completes with an approval checkpoint.
-Prompt-injection fixtures in tool output cannot trigger unapproved actions. Per-user limits are
-enforced. Agentic mode is disabled for models without reliable tool calling.
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Conversations | Personal (owner-only) multi-turn conversations; append-only history replayed unchanged (thinking blocks kept); title from first message; rename/delete | ✅ `test_assistant.py` |
+| Streaming | Server-Sent Events (`text`, `tool_call`, `tool_result`, `approval_required`, `error`, `done`) through the Next.js proxy without buffering | ✅ (also verified end to end through the proxy with `scripts/fake_llm_server.py and live with Gemini`) |
+| Tools | Offered tools = enabled MCP tools the person may execute + their *own* app-connection actions; deterministic order; names sanitised; tool results treated as untrusted | ✅ |
+| Safety | Every call uses `request_execution` (policy, schema, quota, rate limit, audit, `source=assistant`); consequential calls pause the conversation until approved/rejected, then `continue` answers them; unknown tools / bad arguments answered with errors | ✅ |
+| Limits | `ai_credits_monthly` per plan (one credit = one model request); provider errors, rate limits, refusals and "not configured" reported without breaking the conversation | ✅ |
+| UI | Chat page with conversation list, Markdown answers, tool-call cards, approve/reject cards that auto-resume, tools popover, credit meter | ✅ `e2e/assistant.spec.ts` |
+| Live model | Conversations and tool calls against the real Gemini API | ✅ verified manually with a Gemini key (chat + MCP tool call round trip); automated tests use an OpenAI-compatible fake served to the real `openai` SDK |
+| Not yet | Bring-your-own key per workspace; per-message model choice; long-conversation summarisation; source citations | ⬜ |
 
-## Phase 5 — Agents and workflow automation ⬜
+## Phase 5 — Agents and workflow automation 🟡
+
+### AI Agents ✅
+
+Saved, bounded assistants built on the Phase 4 loop. Tools are stored as portable keys
+(`app:<connector>/<action>`, `mcp:<server_slug>/<tool>`) and matched at run time against the *runner's*
+own tools, so a shared agent always acts through the runner's own accounts and permissions.
+
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Definition | Name, description, instructions, tool keys, approval mode (`policy` / `always` / `read_only`), step limit 1–20, visibility (private / workspace) | ✅ `test_agents.py` |
+| Scoping | Only the agent's tools are offered; read-only mode never offers write tools; "always" forces approval even for allowed tools; instructions wrapped as creator instructions under the platform rules | ✅ |
+| Limits | Run stops at the agent's step limit (one step = one AI request = one plan credit) | ✅ |
+| Sharing | Shared agents visible to the workspace, editable only by creator/owner/admin; runs personal; another member's run uses their own connection, never the creator's | ✅ |
+| Runs | A run is an assistant conversation bound to the agent (`source: agent` executions, approvals, follow-ups); deleting the agent deletes its runs | ✅ |
+| UI | Agents page with templates, editor (tool picker, approval modes, limits, sharing), run page with history | ✅ `e2e/agents.spec.ts`; verified live with Gemini |
+
+### Workflow automation ⬜
+
 
 Agent builder (instructions, model, tools, knowledge, memory, permissions, limits, schedule).
 React Flow editor. Durable executions with idempotency keys and bounded retries. Versioning,

@@ -7,7 +7,8 @@ from typing import Final
 ALL_PERMISSIONS: Final = (
     "workspace.read", "workspace.update", "workspace.delete",
     "members.read", "members.invite", "members.manage",
-    "integrations.read",
+    "integrations.read", "integrations.connect", "integrations.manage",
+    "agents.create",
     "mcp.read", "mcp.manage", "mcp.execute", "mcp.approve",
     "audit.read",
     "billing.read", "billing.manage",
@@ -18,7 +19,8 @@ _READ = {"workspace.read", "members.read", "integrations.read", "mcp.read"}
 ROLE_PERMISSIONS: Final[dict[str, frozenset[str]]] = {
     "owner": frozenset(ALL_PERMISSIONS),
     "admin": frozenset(set(ALL_PERMISSIONS) - {"workspace.delete", "billing.manage"}),
-    "member": frozenset(_READ | {"mcp.execute"}),
+    # Members connect and use their *own* apps; integrations.manage (removing anyone's) is admin+.
+    "member": frozenset(_READ | {"mcp.execute", "integrations.connect", "agents.create"}),
     "viewer": frozenset(_READ),
 }
 

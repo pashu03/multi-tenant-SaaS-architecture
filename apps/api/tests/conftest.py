@@ -19,17 +19,21 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+import openai
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from omnidesk.api.state import Services, build_services
+from omnidesk.assistant.llm import LlmClient
 from omnidesk.core.config import Settings
 from omnidesk.core.email import CapturingEmailSender
 from omnidesk.core.net import EgressPolicy
 from omnidesk.core.ratelimit import MemoryLimiter
 from omnidesk.main import create_app
 from tests import mcp_servers
+from tests.fake_llm import FakeLlm
+from tests.fake_providers import FakeProviders
 
 API_DIR = Path(__file__).resolve().parents[1]
 PASSWORD = "Correct-Horse-42"
@@ -42,7 +46,7 @@ def _test_url(url: str) -> str:
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    base = Settings()  # type: ignore[call-arg]  # reads repo .env for DB credentials
+    base = Settings(email_mode="mock")  # type: ignore[call-arg]  # reads repo .env for DB credentials only
     return Settings(  # type: ignore[call-arg]
         app_env="test",
         database_url=os.environ.get("TEST_DATABASE_URL") or _test_url(base.database_url),
@@ -50,6 +54,7 @@ def settings() -> Settings:
         db_app_role=base.db_app_role,
         redis_url=None,
         smtp_host=None,
+        email_mode="mock",  # tests never send real email, whatever .env says
         jwt_secret="test-secret-" + "x" * 40,
         secret_encryption_keys="k1:" + "A" * 43 + "=",
         app_base_url="http://localhost:3000",
@@ -60,6 +65,11 @@ def settings() -> Settings:
         platform_admin_emails=[],
         google_client_id=None,
         github_client_id=None,
+        # Never the real provider: tests talk to tests/fake_llm.py only.
+        ai_api_key=None,
+        ai_base_url="http://fake-llm.test/v1beta/openai/",
+        ai_model="gemini-test-model",
+        ai_fallback_models=["gemini-test-fallback"],
         mcp_allow_http=True,
         mcp_allow_private_networks=True,
         mcp_circuit_failure_threshold=3,
@@ -88,15 +98,34 @@ def migrated(settings: Settings) -> None:
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_DIR, env=env, check=True)
 
 
-TABLES_TO_TRUNCATE = ("mcp_executions", "mcp_tools", "mcp_servers", "secrets", "subscriptions", "invitations",
-                      "audit_logs", "workspace_members", "workspaces", "oauth_accounts", "email_tokens",
-                      "user_sessions", "users")
+TABLES_TO_TRUNCATE = ("assistant_messages", "assistant_conversations", "mcp_executions", "mcp_tools",
+                      "app_connections", "mcp_servers", "secrets", "subscriptions", "invitations", "audit_logs",
+                      "workspace_members", "workspaces", "oauth_accounts", "email_tokens", "user_sessions",
+                      "users")
 
 
 @pytest.fixture(scope="session")
-async def services(settings: Settings, migrated: None) -> AsyncIterator[Services]:
+def fake_providers() -> FakeProviders:
+    fakes = FakeProviders()
+    fakes.install_defaults()
+    return fakes
+
+
+@pytest.fixture(scope="session")
+def fake_llm() -> FakeLlm:
+    return FakeLlm()
+
+
+@pytest.fixture(scope="session")
+async def services(settings: Settings, migrated: None, fake_providers: FakeProviders,
+                   fake_llm: FakeLlm) -> AsyncIterator[Services]:
+    llm_client = openai.AsyncOpenAI(
+        api_key="test-key", base_url="http://fake-llm.test/v1beta/openai/", max_retries=0,
+        http_client=openai.DefaultAsyncHttpxClient(transport=fake_llm.transport()))
     svc = build_services(settings, email=CapturingEmailSender(), limiter=MemoryLimiter(),
-                         egress=EgressPolicy(allow_http=True, allow_private_networks=True))
+                         egress=EgressPolicy(allow_http=True, allow_private_networks=True),
+                         connector_http=httpx.AsyncClient(transport=fake_providers.transport()),
+                         llm=LlmClient(settings, client=llm_client))
     yield svc
     await svc.close()
 

@@ -19,6 +19,7 @@ import { safeRedirect } from "@/lib/format";
 import { passwordIssues } from "@/lib/password";
 import { qk, useMeta } from "@/lib/queries";
 import { AuthCard, FormAlert, PasswordInput, PasswordStrengthMeter } from "./auth-ui";
+import { MockInboxNotice } from "./mock-inbox-notice";
 import { OAuthButtons } from "./oauth-buttons";
 import { ResendVerificationButton } from "./resend-verification";
 
@@ -80,6 +81,7 @@ export function RegisterForm() {
               account — the link expires after a while for your security.
             </p>
           </div>
+          <MockInboxNotice />
           <ResendVerificationButton email={sentTo} />
           <p className="text-center text-sm text-muted-foreground">
             Already verified?{" "}
@@ -134,7 +136,7 @@ export function RegisterForm() {
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <PasswordInput id="password" autoComplete="new-password" aria-invalid={Boolean(errors.password)} {...form.register("password")} />
                 <PasswordStrengthMeter password={password} />
-                <FieldDescription>10+ characters with a mix of letters, numbers or symbols.</FieldDescription>
+                <FieldDescription>8+ characters with a mix of letters, numbers or symbols (e.g. * + ! @ #).</FieldDescription>
                 <FieldError errors={[errors.password]} />
               </Field>
               <Button type="submit" className="w-full" disabled={register.isPending}>

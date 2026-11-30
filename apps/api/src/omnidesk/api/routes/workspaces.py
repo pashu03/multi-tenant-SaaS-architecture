@@ -23,11 +23,13 @@ from omnidesk.api.deps import (
 )
 from omnidesk.api.pagination import page_of, paginate
 from omnidesk.api.serializers import audit_logs_out, executions_out, invitations_out
+from omnidesk.api.visibility import visible_executions
 from omnidesk.core.db import set_rls_context
 from omnidesk.core.email import deliver, invitation_email
 from omnidesk.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from omnidesk.core.security import hash_token, utcnow
 from omnidesk.models import (
+    AppConnection,
     AuditLog,
     Invitation,
     McpExecution,
@@ -144,15 +146,20 @@ async def overview(ctx: Annotated[WorkspaceContext, Depends(require("workspace.r
     tool_stats = (await session.execute(select(
         func.count(), func.count().filter(McpTool.enabled.is_(True)),
         func.count().filter(McpTool.review_state == "changed"),
-    ).select_from(McpTool))).one()
+    ).select_from(McpTool).where(McpTool.server_id.is_not(None)))).one()
+    visible = visible_executions(ctx)
     exec_stats = (await session.execute(select(
         func.count().filter(McpExecution.created_at >= since),
         func.count().filter(McpExecution.created_at >= since, McpExecution.status == "failed"),
         func.count().filter(McpExecution.status == "pending_approval"),
         func.count().filter(McpExecution.created_at >= day_start),
-    ).select_from(McpExecution))).one()
+    ).select_from(McpExecution).where(visible))).one()
     recent = (await session.execute(
-        select(McpExecution).order_by(McpExecution.created_at.desc()).limit(5))).scalars().all()
+        select(McpExecution).where(visible).order_by(McpExecution.created_at.desc()).limit(5))).scalars().all()
+    app_stats = (await session.execute(select(
+        func.count(), func.count().filter(AppConnection.user_id == ctx.user.id),
+        func.count().filter(AppConnection.user_id == ctx.user.id, AppConnection.status == "expired"),
+    ).select_from(AppConnection))).one()
     activity: list[s.AuditLogOut] = []
     if "audit.read" in ctx.permissions:
         logs = (await session.execute(
@@ -164,6 +171,7 @@ async def overview(ctx: Annotated[WorkspaceContext, Depends(require("workspace.r
         mcp={"servers": server_stats[0], "healthy": server_stats[1], "unhealthy": server_stats[2],
              "tools_total": tool_stats[0], "tools_enabled": tool_stats[1], "tools_needing_review": tool_stats[2]},
         executions={"last_24h": exec_stats[0], "failed_24h": exec_stats[1], "pending_approvals": exec_stats[2]},
+        apps={"connected": app_stats[0], "mine": app_stats[1], "mine_expired": app_stats[2]},
         recent_executions=await executions_out(session, list(recent)),
         recent_activity=activity,
         members=await ws_service.member_count(session, ctx.workspace_id),
@@ -209,7 +217,8 @@ async def update_member(user_id: uuid.UUID, body: s.UpdateMemberIn,
 
 
 @router.delete("/workspaces/{workspace_id}/members/{user_id}", status_code=204)
-async def remove_member(user_id: uuid.UUID, ctx: WorkspaceDep, session: SessionDep, meta: MetaDep) -> Response:
+async def remove_member(user_id: uuid.UUID, ctx: WorkspaceDep, services: ServicesDep, session: SessionDep,
+                        meta: MetaDep) -> Response:
     leaving = user_id == ctx.user.id
     if not leaving:
         ctx.require("members.manage")
@@ -220,6 +229,10 @@ async def remove_member(user_id: uuid.UUID, ctx: WorkspaceDep, session: SessionD
         raise Forbidden("Only an owner can remove an owner.", code="forbidden")
     if member.role == "owner" and await ws_service.owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("A workspace must keep at least one owner. Transfer ownership first.", code="last_owner")
+    # Their personal app connections (tokens for their own Gmail, GitHub, …) leave with them.
+    for connection in (await session.execute(
+            select(AppConnection).where(AppConnection.user_id == user_id))).scalars().all():
+        await services.connections.disconnect(session, connection)
     await session.delete(member)
     await audit.record(session, "member.left" if leaving else "member.removed", workspace_id=ctx.workspace_id,
                        actor_user_id=ctx.user.id, target_type="user", target_id=user_id, meta=meta)

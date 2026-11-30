@@ -39,6 +39,9 @@ class FeaturesOut(Model):
     email_verification_required: bool
     oauth_providers: list[OAuthProviderOut]
     registration_open: bool
+    assistant_enabled: bool = False
+    email_delivery: Literal["mock", "real"] = "mock"
+    mock_inbox_url: str | None = None  # only in mock mode: where caught emails can be read
 
 
 class ModuleOut(Model):
@@ -250,6 +253,35 @@ class CatalogItemOut(Model):
     status_note: str | None
     docs_url: str | None
     connect_via: Literal["native", "mcp"]
+    priority: bool = False
+    connectable: bool = False  # implemented natively *and* configured on this server
+    setup_hint: str | None = None  # for platform admins when a native connector isn't configured
+
+
+# ---- app connections (Phase 3) ------------------------------------------------
+class ConnectionOut(Model):
+    id: uuid.UUID
+    connector_key: str
+    connector_name: str
+    slug: str
+    account_label: str
+    scopes: list[str]
+    status: Literal["active", "expired", "error"]
+    last_error: str | None
+    last_used_at: datetime | None
+    created_at: datetime
+    owner: UserRef | None
+    is_mine: bool
+    tool_count: int = 0
+    enabled_tool_count: int = 0
+
+
+class ConnectAuthorizeOut(Model):
+    authorization_url: str
+
+
+class ConnectTokenIn(Model):
+    token: Annotated[str, StringConstraints(min_length=1, max_length=512, strip_whitespace=True)]
 
 
 # ---- MCP --------------------------------------------------------------------
@@ -367,7 +399,8 @@ class ToolAnnotationsOut(Model):
 
 class McpToolOut(Model):
     id: uuid.UUID
-    server_id: uuid.UUID
+    server_id: uuid.UUID | None
+    connection_id: uuid.UUID | None = None
     server_name: str
     name: str
     qualified_name: str
@@ -437,6 +470,7 @@ class ExecutionErrorOut(Model):
 class ExecutionOut(Model):
     id: uuid.UUID
     server_id: uuid.UUID | None
+    connection_id: uuid.UUID | None = None
     server_name: str
     tool_id: uuid.UUID | None
     tool_name: str
@@ -458,8 +492,125 @@ class ExecutionOut(Model):
 class OverviewOut(Model):
     mcp: dict[str, int]
     executions: dict[str, int]
+    apps: dict[str, int]
     recent_executions: list[ExecutionOut]
     recent_activity: list[AuditLogOut]
     members: int
     plan: PlanRef
     usage: dict[str, int]
+
+
+class ConnectionTestOut(Model):
+    ok: bool
+    connection: ConnectionOut
+    error: GatewayErrorOut | None = None
+
+
+# ---- AI assistant (Phase 4) ----------------------------------------------------
+class AssistantToolOut(Model):
+    name: str
+    title: str
+    source: str
+    needs_approval: bool
+
+
+class AssistantStatusOut(Model):
+    enabled: bool
+    model: str
+    credits_used: int
+    credits_limit: int | None
+    tools: list[AssistantToolOut]
+
+
+class ConversationOut(Model):
+    id: uuid.UUID
+    title: str
+    status: Literal["idle", "running", "awaiting_approval"]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatPartOut(Model):
+    type: Literal["text", "tool_call"]
+    text: str | None = None
+    tool_use_id: str | None = None
+    name: str | None = None
+    title: str | None = None
+    source: str | None = None
+    arguments: Any = None
+    status: str | None = None
+    error: str | None = None
+    execution: ExecutionOut | None = None
+
+
+class ChatMessageOut(Model):
+    id: uuid.UUID
+    role: Literal["user", "assistant"]
+    parts: list[ChatPartOut]
+    created_at: datetime
+
+
+class ConversationDetailOut(ConversationOut):
+    messages: list[ChatMessageOut]
+
+
+class SendMessageIn(Model):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=20_000, strip_whitespace=True)]
+
+
+class RenameConversationIn(Model):
+    title: Annotated[str, StringConstraints(min_length=1, max_length=120, strip_whitespace=True)]
+
+
+# ---- AI agents (Phase 5) --------------------------------------------------------------
+ToolKey = Annotated[str, StringConstraints(pattern=r"^(app|mcp):[a-z0-9_]{1,40}/[A-Za-z0-9_.\-]{1,128}$")]
+ApprovalMode = Literal["policy", "always", "read_only"]
+Visibility = Literal["private", "workspace"]
+
+
+class AgentIn(Model):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=80, strip_whitespace=True)]
+    description: Annotated[str, StringConstraints(max_length=500, strip_whitespace=True)] = ""
+    instructions: Annotated[str, StringConstraints(max_length=8000)] = ""
+    tools: Annotated[list[ToolKey], Field(max_length=100)] = []
+    approval_mode: ApprovalMode = "policy"
+    max_steps: Annotated[int, Field(ge=1, le=20)] = 6
+    visibility: Visibility = "private"
+
+
+class AgentPatchIn(Model):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=80, strip_whitespace=True)] | None = None
+    description: Annotated[str, StringConstraints(max_length=500, strip_whitespace=True)] | None = None
+    instructions: Annotated[str, StringConstraints(max_length=8000)] | None = None
+    tools: Annotated[list[ToolKey], Field(max_length=100)] | None = None
+    approval_mode: ApprovalMode | None = None
+    max_steps: Annotated[int, Field(ge=1, le=20)] | None = None
+    visibility: Visibility | None = None
+
+
+class AgentToolOptionOut(Model):
+    key: str
+    title: str
+    app: str
+    description: str
+    read_only: bool
+    needs_approval: bool
+
+
+class AgentOut(Model):
+    id: uuid.UUID
+    name: str
+    description: str
+    instructions: str
+    tools: list[str]
+    approval_mode: ApprovalMode
+    max_steps: int
+    visibility: Visibility
+    created_by: UserRef | None
+    is_mine: bool
+    can_edit: bool
+    missing_tools: list[str]
+    run_count: int
+    last_run_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

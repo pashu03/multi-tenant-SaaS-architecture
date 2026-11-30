@@ -118,7 +118,7 @@ A limit of `null` means unlimited. Prices are display-only until billing (Phase 
 | `GET /oauth/{provider}/authorize?redirect_to=/w/...` | – | `302` to provider | 404 `provider_not_configured` |
 | `GET /oauth/{provider}/callback` | – | `302` to `redirect_to` (or `/login?error=<code>`) | `error` codes: `oauth_denied, oauth_state_invalid, oauth_exchange_failed, oauth_invalid_token, oauth_profile_failed, oauth_email_unverified, registration_closed, account_disabled, provider_not_configured` |
 
-Password policy: 10–128 chars, not all one character class, not containing the email local part.
+Password policy: 8–128 chars (any symbols allowed, e.g. `* + ! @ #`), not all one character class, not containing the email local part.
 OAuth uses `state` + PKCE (S256) + `nonce` (OIDC) held in a signed, HttpOnly, 10-minute cookie.
 OAuth accounts link to an existing user only when the provider asserts a **verified** email.
 
@@ -190,6 +190,72 @@ OAuth accounts link to an existing user only when the provider asserts a **verif
 `category`: `communication | developer | productivity | marketing | data | business | custom`.
 `status`: `available | requires_approval | in_development | unsupported` — never inflated.
 `connect_via`: `native` (first-party connector) or `mcp` (connect through a custom MCP server).
+
+## AI assistant — `/api/v1/workspaces/{workspace_id}/assistant`
+
+Conversations are personal: other members get 404. Any member can chat (`workspace.read`); the tools
+offered depend on the person's permissions and their own app connections.
+
+| Method & path | Body | Response / errors |
+|---|---|---|
+| `GET /status` | — | `{ enabled, model, credits_used, credits_limit, tools: [{ name, title, source, needs_approval }] }` |
+| `GET /conversations` · `POST /conversations` | — | `Conversation[]` · 201 `Conversation` |
+| `GET /conversations/{id}` | — | `Conversation` + `messages: [{ id, role, parts: [{ type: "text", text } \| { type: "tool_call", title, source, arguments, status, error, execution }] }]` |
+| `PATCH /conversations/{id}` · `DELETE /conversations/{id}` | `{ title }` · — | `Conversation` · 204 |
+| `POST /conversations/{id}/messages` | `{ text }` | `text/event-stream`; 409 `assistant_busy`, `approval_pending`; 503 `assistant_not_configured` |
+| `POST /conversations/{id}/continue` | — | `text/event-stream` once every pending action is decided; 409 `approval_pending`, `not_pending` |
+
+Stream events: `text {delta}`, `tool_call {tool_use_id, name, title, source, arguments}`,
+`tool_result {tool_use_id, status, execution_id?, error?}`, `approval_required {executions}`,
+`error {code, message}` (`ai_credit_limit`, `ai_rate_limited`, `ai_unavailable`, `ai_refused`,
+`ai_too_many_steps`, `assistant_not_configured`), and finally `done {status: "idle" | "awaiting_approval"}`.
+Assistant tool calls are ordinary executions with `source: "assistant"`, approved through
+`/mcp/executions/{id}/approve`.
+
+## AI agents — `/api/v1/workspaces/{workspace_id}/agents`
+
+Private agents are visible to their creator; `visibility: "workspace"` shares them. Creating needs
+`agents.create` (members and up); editing/deleting needs to be the creator or an owner/admin.
+
+| Method & path | Body | Response / errors |
+|---|---|---|
+| `GET /agents/tool-options` | — | Tools *you* could give an agent: `[{ key, title, app, description, read_only, needs_approval }]` |
+| `GET /agents` · `POST /agents` | `{ name, description, instructions, tools: ["app:gmail/search_emails", "mcp:demo/add"], approval_mode: "policy" \| "always" \| "read_only", max_steps: 1–20, visibility: "private" \| "workspace" }` | `Agent[]` · 201 `Agent` (`missing_tools` = keys you can't use yet, `can_edit`, `run_count`) |
+| `GET/PATCH/DELETE /agents/{id}` | partial body | `Agent` · 204; 403 when not creator/admin; 404 for others' private agents |
+| `GET /agents/{id}/runs` | — | Your runs (`Conversation[]`) |
+| `POST /agents/{id}/runs` | `{ text }` | `text/event-stream`: first `run {conversation_id}`, then the assistant events; `agent_step_limit` / `agent_unavailable` errors |
+
+Follow-ups, approvals and `continue` for a run use the assistant conversation endpoints with the run's
+`conversation_id`. Agent tool calls are executions with `source: "agent"`.
+
+## App connections — `/api/v1/workspaces/{workspace_id}/connections`
+
+A connection links one person's account at a third-party app to a workspace. It is personal: only
+its owner can run its actions, change their policies, test it or see and confirm its executions.
+Owners/admins (`integrations.manage`) can remove anyone's connection. Members connect with
+`integrations.connect`; viewers cannot connect.
+
+| Method & path | Body | Response / errors |
+|---|---|---|
+| `GET /connections` | — | `Connection[]` for the workspace (`is_mine`, `owner`; `last_error` only on your own) |
+| `POST /connections/{connector}/authorize` | — | `{ authorization_url }` and a signed `od_connect` cookie; 409 `connector_not_configured`, `token_required` |
+| `GET /api/v1/connections/oauth/{provider}/callback` | (provider redirect) | 302 to `/w/{id}/applications?connected={connector}` or `?connect_error={code}&connector=` (`oauth_denied`, `oauth_state_invalid`, `missing_permissions`, `plan_limit`, `forbidden`, `provider_error`) |
+| `POST /connections/{connector}/token` | `{ token }` | 201 `Connection` (token-based apps, e.g. Telegram); 422 `invalid_token`, 402 `plan_limit`, 409 `oauth_required` |
+| `GET /connections/{id}` · `DELETE /connections/{id}` | — | `Connection` · 204 (revokes at the provider, deletes the encrypted token); 403 for others' connections without `integrations.manage` |
+| `POST /connections/{id}/test` | — | `{ ok, connection, error? }` (owner only) |
+| `GET /connections/{id}/tools` | — | `McpTool[]` with `connection_id` set and `server_id: null` |
+| `PATCH /connections/{id}/tools/{tool_id}` | `{ enabled?, policy? }` | `McpTool` (owner only, 403 `connection_not_owned`) |
+| `POST /connections/{id}/tools/{tool_id}/execute` | `{ arguments }` | 200 `Execution` or 202 awaiting the owner's confirmation; 409 `connection_expired`, `tool_disabled`, `tool_denied`; 422 `invalid_arguments` |
+
+Executions of app actions appear in `/mcp/executions` (with `connection_id`) **only for the person who
+ran them**, and only that person can approve or reject them. Provider failures are reported as
+execution errors: `auth_failed` (connection becomes `expired`), `permission_denied`, `rate_limited`
+(message includes the retry delay), `not_found`, `provider_rejected`, `provider_error`, `timeout`.
+
+`Connection`: `{ id, connector_key, connector_name, slug, account_label, scopes, status: "active" | "expired" | "error", last_error, last_used_at, created_at, owner, is_mine, tool_count, enabled_tool_count }`.
+
+The catalog (`GET /integrations/catalog`) adds `priority` (the seven priority apps, listed first),
+`connectable` (implemented natively and configured on this server) and `setup_hint`.
 
 ## MCP Gateway — `/api/v1/workspaces/{workspace_id}/mcp`
 

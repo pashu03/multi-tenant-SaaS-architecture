@@ -67,6 +67,10 @@ async def test_registration_validation(new_client: Any, make_user: Any) -> None:
     r = await c.post("/api/v1/auth/register", json={"email": "weak@example.com", "password": "short",
                                                      "full_name": "W"})
     assert r.status_code == 422 and r.json()["code"] == "weak_password"
+    # 8 characters with * and + is accepted end to end.
+    r = await c.post("/api/v1/auth/register", json={"email": "eight@example.com", "password": "Ab1*+xyz",
+                                                     "full_name": "E"})
+    assert r.status_code == 201, r.text
     r = await c.post("/api/v1/auth/register", json={"email": "not-an-email", "password": PASSWORD,
                                                      "full_name": "W"})
     assert r.status_code == 422 and r.json()["code"] == "validation_error"

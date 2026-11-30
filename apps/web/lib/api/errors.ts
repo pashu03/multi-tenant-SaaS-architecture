@@ -15,7 +15,7 @@ const MESSAGES: Record<string, string> = {
   email_not_verified: "Please verify your email address before signing in.",
   email_taken: "An account with this email already exists. Try signing in instead.",
   weak_password:
-    "Choose a stronger password: 10–128 characters, mixing character types, and not containing your email name.",
+    "Choose a stronger password: 8–128 characters, mixing character types, and not containing your email name.",
   registration_closed: "New registrations are currently closed.",
   invalid_token: "This link is invalid or has expired. Request a new one.",
   provider_not_configured: "That sign-in provider isn't configured on this server.",

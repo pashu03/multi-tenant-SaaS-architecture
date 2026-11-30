@@ -1,15 +1,23 @@
 """Integration marketplace catalogue. Statuses are deliberately conservative and truthful:
-only what is implemented and verified is marked `available`."""
+only what is implemented natively is marked `available`.
+
+Natively implemented connectors come from the connector registry; the priority apps are listed
+first, in this order, everywhere the catalogue is shown.
+"""
 
 from __future__ import annotations
 
+from omnidesk.integrations import connectors as _connectors  # noqa: F401  (registers connectors)
+from omnidesk.integrations.base import REGISTRY
 from omnidesk.integrations.base import ConnectorDefinition as D
 
-P3 = "Native connector planned for Phase 3. Available today through a compatible MCP server."
+PRIORITY: tuple[str, ...] = ("github", "gmail", "linkedin", "google_calendar", "google_drive", "google_sheets",
+                             "telegram")
+
 LATER = "Planned after the core connectors. Available today through a compatible MCP server."
 REVIEW = "Requires provider partner approval for the needed API scopes."
 
-CATALOG: tuple[D, ...] = (
+_OTHERS: tuple[D, ...] = (
     # Custom — available now
     D("custom_mcp", "Custom MCP server", "Connect any remote MCP server over Streamable HTTP or SSE.", "custom",
       "mcp", ("tools", "resources", "prompts"), "available", None,
@@ -21,9 +29,6 @@ CATALOG: tuple[D, ...] = (
     D("webhooks", "Webhooks", "Trigger workflows from signed inbound webhooks.", "custom", "webhook",
       ("triggers",), "in_development", "Planned with the workflow engine (Phase 5)."),
     # Communication
-    D("gmail", "Gmail", "Read, search, draft and send email.", "communication", "oauth2",
-      ("read_email", "search", "drafts", "send"), "in_development", P3,
-      "https://developers.google.com/gmail/api"),
     D("outlook", "Outlook", "Microsoft 365 mail via Microsoft Graph.", "communication", "oauth2",
       ("read_email", "search", "send"), "in_development", LATER, "https://learn.microsoft.com/graph/"),
     D("slack", "Slack", "Read channels, post messages and react.", "communication", "oauth2",
@@ -32,11 +37,7 @@ CATALOG: tuple[D, ...] = (
       ("channels", "messages"), "in_development", LATER),
     D("discord", "Discord", "Bot-based channel messaging.", "communication", "oauth2", ("messages",),
       "in_development", LATER),
-    D("telegram", "Telegram", "Bot API messaging.", "communication", "api_key", ("messages",), "in_development",
-      LATER),
     # Developer
-    D("github", "GitHub", "Repositories, issues, pull requests and activity.", "developer", "oauth2",
-      ("repositories", "issues", "pull_requests", "activity"), "in_development", P3, "https://docs.github.com/rest"),
     D("gitlab", "GitLab", "Projects, issues and merge requests.", "developer", "oauth2",
       ("projects", "issues", "merge_requests"), "in_development", LATER),
     D("bitbucket", "Bitbucket", "Repositories and pull requests.", "developer", "oauth2",
@@ -49,14 +50,7 @@ CATALOG: tuple[D, ...] = (
       LATER),
     D("jenkins", "Jenkins", "Jobs and builds.", "developer", "api_key", ("jobs", "builds"), "in_development", LATER),
     # Productivity
-    D("google_calendar", "Google Calendar", "Events, availability and invitations.", "productivity", "oauth2",
-      ("events", "availability", "create_event"), "in_development", P3,
-      "https://developers.google.com/calendar/api"),
-    D("google_drive", "Google Drive", "Search and read files.", "productivity", "oauth2", ("files", "search"),
-      "in_development", LATER),
     D("google_docs", "Google Docs", "Read and create documents.", "productivity", "oauth2", ("documents",),
-      "in_development", LATER),
-    D("google_sheets", "Google Sheets", "Read and update spreadsheets.", "productivity", "oauth2", ("sheets",),
       "in_development", LATER),
     D("notion", "Notion", "Pages and databases.", "productivity", "oauth2", ("pages", "databases"),
       "in_development", LATER),
@@ -66,9 +60,6 @@ CATALOG: tuple[D, ...] = (
     D("microsoft_365", "Microsoft 365", "Files, calendar and mail via Microsoft Graph.", "productivity", "oauth2",
       ("files", "calendar", "mail"), "in_development", LATER),
     # Marketing & networking
-    D("linkedin", "LinkedIn", "Share posts to your own profile (Share on LinkedIn).", "marketing", "oauth2",
-      ("share_post",), "requires_approval",
-      "Posting uses LinkedIn's member share API; reading feeds/connections is not offered by LinkedIn's public API."),
     D("google_analytics", "Google Analytics", "GA4 reports.", "marketing", "oauth2", ("reports",), "in_development",
       LATER),
     D("hubspot", "HubSpot", "Contacts, deals and companies.", "marketing", "oauth2", ("contacts", "deals"),
@@ -96,3 +87,7 @@ CATALOG: tuple[D, ...] = (
     D("shopify", "Shopify", "Orders and products.", "business", "oauth2", ("orders", "products"), "in_development",
       LATER),
 )
+
+NATIVE: tuple[D, ...] = tuple(REGISTRY[k].definition for k in PRIORITY) + tuple(
+    c.definition for k, c in REGISTRY.items() if k not in PRIORITY)
+CATALOG: tuple[D, ...] = NATIVE + _OTHERS

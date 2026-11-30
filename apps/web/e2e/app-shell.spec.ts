@@ -10,9 +10,12 @@ test.describe("workspace app (mocked API contract)", () => {
     await page.goto(`/w/${WS_ID}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Test");
     await expect(page.getByRole("region", { name: "Pending approvals" })).toContainText("1");
-    await expect(page.getByRole("region", { name: "Important email" })).toContainText("Available in Phase 3");
+    // App widgets link to real connections instead of showing sample data.
+    await expect(page.getByRole("region", { name: "Important email" })).toContainText("Not connected");
+    await expect(page.getByText("Connect your apps")).toBeVisible();
     // Planned modules are labelled in the nav.
-    await expect(page.getByRole("link", { name: /AI Assistant/ })).toContainText("Soon");
+    await expect(page.getByRole("link", { name: /Workflow Automation/ })).toContainText("Soon");
+    await expect(page.getByRole("link", { name: /AI Assistant/ })).not.toContainText("Soon");
     expect(consoleErrors, consoleErrors.join(" | ")).toEqual([]);
   });
 
@@ -95,7 +98,7 @@ test.describe("workspace app (mocked API contract)", () => {
 
   test("planned module pages explain the roadmap instead of faking data", async ({ page }) => {
     await mockApi(page);
-    await page.goto(`/w/${WS_ID}/assistant`);
-    await expect(page.getByText("Planned · Phase 4")).toBeVisible();
+    await page.goto(`/w/${WS_ID}/workflows`);
+    await expect(page.getByText("Planned · Phase 5")).toBeVisible();
   });
 });

@@ -12,7 +12,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from sqlalchemy import func, select
@@ -23,13 +23,16 @@ from omnidesk.core.errors import Conflict, TooManyRequests, Unprocessable
 from omnidesk.core.ratelimit import Limiter, LimitExceeded
 from omnidesk.core.security import utcnow
 from omnidesk.mcp.client import Endpoint, GatewayError, McpGatewayClient, ProbeResult
-from omnidesk.mcp.policy import ExecutionBlocked, evaluate
+from omnidesk.mcp.policy import ExecutionBlocked, evaluate, evaluate_connection
 from omnidesk.mcp.registry import SyncStats, sync_tools
 from omnidesk.mcp.results import argument_errors, normalize_result, output_schema_errors
-from omnidesk.models import McpExecution, McpServer, McpTool
+from omnidesk.models import AppConnection, McpExecution, McpServer, McpTool
 from omnidesk.services import audit
 from omnidesk.services.entitlements import Entitlements
 from omnidesk.services.secrets import DatabaseSecretStore
+
+if TYPE_CHECKING:
+    from omnidesk.integrations.service import ConnectionService
 
 log = structlog.get_logger(__name__)
 
@@ -50,6 +53,7 @@ class McpService:
         self.client = client
         self.secrets = secrets
         self.limiter = limiter
+        self.connections: ConnectionService | None = None  # set by build_services (native app connectors)
 
     # -- credentials --------------------------------------------------------
     async def endpoint_for(self, session: AsyncSession, server: McpServer) -> Endpoint:
@@ -127,12 +131,21 @@ class McpService:
         return stats
 
     async def request_execution(
-        self, session: AsyncSession, *, tool: McpTool, server: McpServer, arguments: dict[str, Any],
-        user_id: uuid.UUID, source: str, entitlements: Entitlements,
+        self, session: AsyncSession, *, tool: McpTool, arguments: dict[str, Any], user_id: uuid.UUID,
+        source: str, entitlements: Entitlements, server: McpServer | None = None,
+        connection: AppConnection | None = None, source_name: str | None = None, force_approval: bool = False,
     ) -> McpExecution:
-        """Validate and record an execution request. Raises before anything runs if it is not allowed."""
+        """Validate and record an execution request. Raises before anything runs if it is not allowed.
+
+        The tool comes from either a custom MCP server or a native app connection; both share the same
+        policy, schema validation, quota, rate limit, approval flow and execution log.
+        """
         try:
-            decision = evaluate(server, tool, utcnow())
+            if server is not None:
+                decision = evaluate(server, tool, utcnow())
+            else:
+                assert connection is not None
+                decision = evaluate_connection(connection, tool)
         except ExecutionBlocked as blocked:
             raise Conflict(blocked.message, code=blocked.code) from blocked
         if len(json.dumps(arguments)) > MAX_ARGUMENT_BYTES:
@@ -148,9 +161,11 @@ class McpService:
             raise TooManyRequests("Tool execution rate limit reached for this workspace.",
                                   headers={"Retry-After": str(exc.retry_after)}) from exc
         execution = McpExecution(
-            workspace_id=tool.workspace_id, server_id=server.id, tool_id=tool.id, server_name=server.name,
+            workspace_id=tool.workspace_id, server_id=server.id if server else None,
+            connection_id=connection.id if connection else None, tool_id=tool.id,
+            server_name=(server.name if server else source_name or "App")[:80],
             tool_name=tool.name, qualified_name=tool.qualified_name, tool_definition_hash=tool.definition_hash,
-            status="pending_approval" if decision.needs_approval else "running", source=source,
+            status="pending_approval" if decision.needs_approval or force_approval else "running", source=source,
             arguments=arguments, requested_by=user_id,
         )
         session.add(execution)
@@ -168,8 +183,14 @@ class McpService:
         )).scalar_one())
         ent.ensure_within("tool_executions_daily", used, label="tool executions per day")
 
-    async def run(self, session: AsyncSession, execution: McpExecution, tool: McpTool, server: McpServer) -> None:
+    async def run(self, session: AsyncSession, execution: McpExecution, tool: McpTool,
+                  server: McpServer | None = None, connection: AppConnection | None = None) -> None:
         """Execute a recorded, authorised execution and persist the outcome."""
+        if connection is not None:
+            assert self.connections is not None
+            await self.connections.run_tool(session, execution, tool, connection)
+            return
+        assert server is not None
         # Re-check policy at run time: the tool or server may have changed since the request/approval.
         try:
             evaluate(server, tool, utcnow())

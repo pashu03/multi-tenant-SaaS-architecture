@@ -15,12 +15,13 @@ from omnidesk.api import schemas as s
 from omnidesk.api.deps import MetaDep, ServicesDep, SessionDep, WorkspaceContext, require
 from omnidesk.api.pagination import page_of, paginate
 from omnidesk.api.serializers import executions_out, server_out, tool_out
-from omnidesk.core.errors import Conflict, NotFound, Unprocessable
+from omnidesk.api.visibility import visible_executions
+from omnidesk.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from omnidesk.core.net import EgressDenied, validate_header_name, validate_header_value
 from omnidesk.core.security import utcnow
 from omnidesk.mcp.client import GatewayError
 from omnidesk.mcp.service import record_execution_audit
-from omnidesk.models import McpExecution, McpServer, McpTool
+from omnidesk.models import AppConnection, McpExecution, McpServer, McpTool
 from omnidesk.services import audit, entitlements
 from omnidesk.services.secrets import secret_hint
 
@@ -29,7 +30,6 @@ router = APIRouter(prefix="/api/v1/workspaces/{workspace_id}/mcp", tags=["mcp"])
 Read = Annotated[WorkspaceContext, Depends(require("mcp.read"))]
 Manage = Annotated[WorkspaceContext, Depends(require("mcp.manage"))]
 Execute = Annotated[WorkspaceContext, Depends(require("mcp.execute"))]
-Approve = Annotated[WorkspaceContext, Depends(require("mcp.approve"))]
 
 
 def _server_slug(name: str) -> str:
@@ -40,6 +40,9 @@ def _server_slug(name: str) -> str:
 async def _unique_slug(session: AsyncSession, name: str) -> str:
     base = _server_slug(name)
     taken = set((await session.execute(select(McpServer.slug).where(McpServer.slug.startswith(base)))).scalars())
+    # Server and app-connection slugs share the tool namespace (`<slug>__<tool>`).
+    taken |= set((await session.execute(
+        select(AppConnection.slug).where(AppConnection.slug.startswith(base)))).scalars())
     if base not in taken:
         return base
     for n in range(2, 1000):
@@ -111,7 +114,7 @@ async def _tool_counts(session: AsyncSession, server_ids: list[uuid.UUID]) -> di
                func.count().filter(McpTool.review_state == "changed"))
         .where(McpTool.server_id.in_(server_ids)).group_by(McpTool.server_id)
     )).all()
-    return {r[0]: (r[1], r[2], r[3]) for r in rows}
+    return {r[0]: (r[1], r[2], r[3]) for r in rows if r[0] is not None}
 
 
 async def _server_response(session: AsyncSession, server: McpServer) -> s.McpServerOut:
@@ -384,7 +387,7 @@ ExecStatus = Literal["pending_approval", "running", "succeeded", "failed", "reje
 async def list_executions(ctx: Read, session: SessionDep, limit: Annotated[int, Query(ge=1, le=100)] = 25,
                           cursor: str | None = None, server_id: uuid.UUID | None = None,
                           tool_id: uuid.UUID | None = None, status: ExecStatus | None = None) -> s.Page[s.ExecutionOut]:
-    stmt = select(McpExecution)
+    stmt = select(McpExecution).where(visible_executions(ctx))
     if server_id:
         stmt = stmt.where(McpExecution.server_id == server_id)
     if tool_id:
@@ -396,8 +399,9 @@ async def list_executions(ctx: Read, session: SessionDep, limit: Annotated[int, 
     return s.Page[s.ExecutionOut](items=await executions_out(session, items), next_cursor=next_cursor)
 
 
-async def _get_execution(session: AsyncSession, execution_id: uuid.UUID, *, lock: bool = False) -> McpExecution:
-    stmt = select(McpExecution).where(McpExecution.id == execution_id)
+async def _get_execution(session: AsyncSession, execution_id: uuid.UUID, ctx: WorkspaceContext, *,
+                         lock: bool = False) -> McpExecution:
+    stmt = select(McpExecution).where(McpExecution.id == execution_id, visible_executions(ctx))
     if lock:
         stmt = stmt.with_for_update()
     execution = (await session.execute(stmt)).scalar_one_or_none()
@@ -408,33 +412,55 @@ async def _get_execution(session: AsyncSession, execution_id: uuid.UUID, *, lock
 
 @router.get("/executions/{execution_id}", response_model=s.ExecutionOut)
 async def get_execution(execution_id: uuid.UUID, ctx: Read, session: SessionDep) -> s.ExecutionOut:
-    return (await executions_out(session, [await _get_execution(session, execution_id)]))[0]
+    return (await executions_out(session, [await _get_execution(session, execution_id, ctx)]))[0]
+
+
+async def _check_can_decide(session: AsyncSession, execution: McpExecution,
+                            ctx: WorkspaceContext) -> AppConnection | None:
+    """MCP-server calls are approved by owners/admins. Calls through a personal app connection are
+    confirmed by the connection's owner only: nobody else may act on their account."""
+    if execution.connection_id is None:
+        ctx.require("mcp.approve")
+        return None
+    connection = await session.get(AppConnection, execution.connection_id)
+    if connection is None or connection.user_id != ctx.user.id:
+        raise Forbidden("Only the person who connected this app can confirm its actions.",
+                        code="connection_not_owned")
+    return connection
 
 
 @router.post("/executions/{execution_id}/approve", response_model=s.ExecutionOut)
-async def approve_execution(execution_id: uuid.UUID, ctx: Approve, services: ServicesDep, session: SessionDep,
+async def approve_execution(execution_id: uuid.UUID, ctx: Read, services: ServicesDep, session: SessionDep,
                             meta: MetaDep) -> s.ExecutionOut:
     # Row lock + state check makes approval idempotent: a second approval cannot run the call twice.
-    execution = await _get_execution(session, execution_id, lock=True)
+    execution = await _get_execution(session, execution_id, ctx, lock=True)
+    connection = await _check_can_decide(session, execution, ctx)
     if execution.status != "pending_approval":
         raise Conflict("This execution is no longer awaiting approval.", code="not_pending")
     if execution.tool_id is None:
         raise Conflict("The tool for this execution was removed.", code="tool_unavailable")
-    tool, server = await _get_tool(session, execution.tool_id)
+    if connection is not None:
+        tool = await session.get(McpTool, execution.tool_id)
+        if tool is None:
+            raise Conflict("The tool for this execution was removed.", code="tool_unavailable")
+        server = None
+    else:
+        tool, server = await _get_tool(session, execution.tool_id)
     execution.approved_by, execution.decided_at = ctx.user.id, utcnow()
     await audit.record(session, "mcp.tool.approved", workspace_id=ctx.workspace_id, actor_user_id=ctx.user.id,
                        target_type="mcp_execution", target_id=execution.id,
                        metadata={"tool": execution.qualified_name}, meta=meta)
-    await services.mcp.run(session, execution, tool, server)
+    await services.mcp.run(session, execution, tool, server=server, connection=connection)
     await record_execution_audit(session, execution, ctx.user.id, meta)
     await session.flush()
     return (await executions_out(session, [execution]))[0]
 
 
 @router.post("/executions/{execution_id}/reject", response_model=s.ExecutionOut)
-async def reject_execution(execution_id: uuid.UUID, ctx: Approve, session: SessionDep,
+async def reject_execution(execution_id: uuid.UUID, ctx: Read, session: SessionDep,
                            meta: MetaDep) -> s.ExecutionOut:
-    execution = await _get_execution(session, execution_id, lock=True)
+    execution = await _get_execution(session, execution_id, ctx, lock=True)
+    await _check_can_decide(session, execution, ctx)
     if execution.status != "pending_approval":
         raise Conflict("This execution is no longer awaiting approval.", code="not_pending")
     execution.status, execution.approved_by, execution.decided_at = "rejected", ctx.user.id, utcnow()

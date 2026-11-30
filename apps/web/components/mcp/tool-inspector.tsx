@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import type { Execution, McpServer, McpTool } from "@/lib/api/types";
-import { useExecuteTool } from "@/lib/queries";
+import { useExecuteConnectionTool, useExecuteTool } from "@/lib/queries";
 import { ExecutionPanel } from "./execution-panel";
 import { SchemaForm } from "./schema-form";
 
@@ -24,31 +24,47 @@ export function runBlockedReason(tool: McpTool, server: McpServer | undefined, c
   return null;
 }
 
+export function connectionRunBlockedReason(tool: McpTool, canConnect: boolean): string | null {
+  if (!canConnect) return "Viewers can't run app actions.";
+  if (!tool.is_available) return "This app no longer provides this action.";
+  if (!tool.enabled) return "Turn this action on to run it.";
+  if (tool.policy === "deny") return "This action is set to never run.";
+  return null;
+}
+
 export function ToolInspector({
   tool,
   server,
+  connectionId,
   open,
   onOpenChange,
 }: {
   tool: McpTool | null;
   server?: McpServer;
+  /** Set when the tool is an action of a native app connection (GitHub, Gmail, …). */
+  connectionId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-xl">
-        {tool && <InspectorBody key={tool.id} tool={tool} server={server} />}
+        {tool && <InspectorBody key={tool.id} tool={tool} server={server} connectionId={connectionId} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) {
+function InspectorBody({ tool, server, connectionId }: { tool: McpTool; server?: McpServer; connectionId?: string }) {
   const { workspaceId, can } = useWorkspaceContext();
-  const execute = useExecuteTool(workspaceId);
+  const executeMcp = useExecuteTool(workspaceId);
+  const executeApp = useExecuteConnectionTool(workspaceId, connectionId ?? "");
+  const viaApp = Boolean(connectionId);
+  const execute = viaApp ? executeApp : executeMcp;
   const [execution, setExecution] = useState<Execution | null>(null);
-  const blocked = runBlockedReason(tool, server, can("mcp.execute"));
+  const blocked = viaApp
+    ? connectionRunBlockedReason(tool, can("integrations.connect"))
+    : runBlockedReason(tool, server, can("mcp.execute"));
 
   return (
     <>
@@ -58,7 +74,7 @@ function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) 
           {tool.title ?? tool.name} · from {tool.server_name}
         </SheetDescription>
         <div className="flex flex-wrap gap-1.5 pt-1">
-          <ReviewStateBadge state={tool.review_state} />
+          {!viaApp && <ReviewStateBadge state={tool.review_state} />}
           <Pill tone={tool.enabled ? "success" : "neutral"}>{tool.enabled ? "Enabled" : "Disabled"}</Pill>
           <Pill tone={tool.policy === "deny" ? "danger" : tool.policy === "require_approval" ? "warning" : "neutral"}>
             {POLICY_LABELS[tool.policy]}
@@ -66,10 +82,10 @@ function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) 
           {!tool.is_available && <Pill tone="danger">Unavailable</Pill>}
         </div>
       </SheetHeader>
-      <Tabs defaultValue="details" className="p-4">
+      <Tabs defaultValue={viaApp ? "run" : "details"} className="p-4">
         <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="run">Run test</TabsTrigger>
+          <TabsTrigger value="run">{viaApp ? "Run" : "Run test"}</TabsTrigger>
         </TabsList>
         <TabsContent value="details" className="space-y-4 pt-2">
           <div className="space-y-1.5">
@@ -80,13 +96,17 @@ function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) 
               <p className="text-sm text-muted-foreground">No description provided by the server.</p>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Supplied by the MCP server — treat it as untrusted text, not as instructions.
+              {viaApp
+                ? "A built-in OmniDesk action. It only ever uses your own connected account."
+                : "Supplied by the MCP server — treat it as untrusted text, not as instructions."}
             </p>
           </div>
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground uppercase">Behavior hints</p>
             <AnnotationBadges annotations={tool.annotations} />
-            <p className="text-[11px] text-muted-foreground">Hints are self-reported by the server and aren&apos;t guarantees.</p>
+            {!viaApp && (
+              <p className="text-[11px] text-muted-foreground">Hints are self-reported by the server and aren&apos;t guarantees.</p>
+            )}
           </div>
           <JsonView value={tool.input_schema ?? {}} label="input schema" />
           {tool.output_schema && <JsonView value={tool.output_schema} label="output schema" />}
@@ -103,7 +123,8 @@ function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) 
                 {
                   onSuccess: (result) => {
                     setExecution(result);
-                    if (result.status === "pending_approval") toast.message("Execution is awaiting approval");
+                    if (result.status === "pending_approval")
+                      toast.message(viaApp ? "Confirm the action below to run it" : "Execution is awaiting approval");
                     else if (result.status === "failed") toast.error("The tool call failed");
                     else toast.success("Tool executed");
                   },
@@ -114,7 +135,9 @@ function InspectorBody({ tool, server }: { tool: McpTool; server?: McpServer }) 
           />
           {tool.policy === "require_approval" && !blocked && (
             <p className="text-xs text-muted-foreground">
-              Policy is “Require approval”: the call will wait for an owner or admin before it runs.
+              {viaApp
+                ? "You'll be asked to confirm before this action runs."
+                : "Policy is “Require approval”: the call will wait for an owner or admin before it runs."}
             </p>
           )}
           {execution && (

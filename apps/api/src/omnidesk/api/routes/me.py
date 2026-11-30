@@ -16,10 +16,12 @@ from omnidesk.core.db import set_rls_context
 from omnidesk.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from omnidesk.core.security import hash_password, utcnow, validate_password_strength, verify_password
 from omnidesk.models import (
+    AppConnection,
     AuditLog,
     McpExecution,
     McpServer,
     McpTool,
+    Secret,
     User,
     UserSession,
     Workspace,
@@ -107,6 +109,12 @@ async def export_data(auth: AuthDep, session: SessionDep, meta: MetaDep) -> Resp
         executions = (await session.execute(
             select(McpExecution).where(McpExecution.requested_by == user.id).order_by(McpExecution.created_at)
         )).scalars().all()
+        my_apps = (await session.execute(
+            select(AppConnection).where(AppConnection.user_id == user.id))).scalars().all()
+        entry["my_connected_apps"] = [
+            {"app": c.connector_key, "account": c.account_label, "permissions": c.scopes, "status": c.status,
+             "connected_at": c.created_at.isoformat()} for c in my_apps
+        ]
         entry["my_tool_executions"] = [
             {"tool": e.qualified_name, "status": e.status, "arguments": e.arguments, "result": e.result,
              "created_at": e.created_at.isoformat()} for e in executions
@@ -156,6 +164,12 @@ async def delete_account(body: s.DeleteAccountIn, auth: AuthDep, services: Servi
                                code="ownership_transfer_required")
     # Audited, deliberate cross-tenant operation: runs as the schema owner.
     async with services.db.system_session() as system:
+        # Personal app connections in shared workspaces: drop their encrypted tokens too
+        # (the connection rows themselves cascade with the user).
+        secret_ids = [sid for sid in (await system.execute(
+            select(AppConnection.credential_secret_id).where(AppConnection.user_id == user.id))).scalars() if sid]
+        if secret_ids:
+            await system.execute(delete(Secret).where(Secret.id.in_(secret_ids)))
         if to_delete:
             await system.execute(delete(Workspace).where(Workspace.id.in_(to_delete)))
         await system.execute(delete(User).where(User.id == user.id))

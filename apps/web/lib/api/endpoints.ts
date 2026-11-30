@@ -1,7 +1,15 @@
-import { api } from "./client";
+import { api, streamEvents, type StreamEvent } from "./client";
 import type {
   AuditLog,
+  Agent,
+  AgentInput,
+  AgentToolOption,
+  AssistantStatus,
   CatalogItem,
+  Conversation,
+  ConversationDetail,
+  Connection,
+  ConnectionTestResult,
   DiscoveryResult,
   Execution,
   ExecutionStatus,
@@ -94,6 +102,57 @@ export const invitationApi = {
 export const catalogApi = {
   list: (params: { category?: string; q?: string } = {}) =>
     api<CatalogItem[]>("/integrations/catalog", { query: params }),
+};
+
+export const assistantApi = {
+  status: (wsId: string) => api<AssistantStatus>(`${ws(wsId)}/assistant/status`),
+  conversations: (wsId: string) => api<Conversation[]>(`${ws(wsId)}/assistant/conversations`),
+  create: (wsId: string) => api<Conversation>(`${ws(wsId)}/assistant/conversations`, { method: "POST" }),
+  get: (wsId: string, id: string) => api<ConversationDetail>(`${ws(wsId)}/assistant/conversations/${enc(id)}`),
+  rename: (wsId: string, id: string, title: string) =>
+    api<Conversation>(`${ws(wsId)}/assistant/conversations/${enc(id)}`, { method: "PATCH", body: { title } }),
+  remove: (wsId: string, id: string) =>
+    api<void>(`${ws(wsId)}/assistant/conversations/${enc(id)}`, { method: "DELETE" }),
+  /** Streams the answer as events: text, tool_call, tool_result, approval_required, error, done. */
+  send: (wsId: string, id: string, text: string, onEvent: (e: StreamEvent) => void, signal?: AbortSignal) =>
+    streamEvents(`${ws(wsId)}/assistant/conversations/${enc(id)}/messages`, { body: { text }, onEvent, signal }),
+  resume: (wsId: string, id: string, onEvent: (e: StreamEvent) => void, signal?: AbortSignal) =>
+    streamEvents(`${ws(wsId)}/assistant/conversations/${enc(id)}/continue`, { onEvent, signal }),
+};
+
+export const agentsApi = {
+  list: (wsId: string) => api<Agent[]>(`${ws(wsId)}/agents`),
+  toolOptions: (wsId: string) => api<AgentToolOption[]>(`${ws(wsId)}/agents/tool-options`),
+  get: (wsId: string, id: string) => api<Agent>(`${ws(wsId)}/agents/${enc(id)}`),
+  create: (wsId: string, body: AgentInput) => api<Agent>(`${ws(wsId)}/agents`, { method: "POST", body }),
+  update: (wsId: string, id: string, body: Partial<AgentInput>) =>
+    api<Agent>(`${ws(wsId)}/agents/${enc(id)}`, { method: "PATCH", body }),
+  remove: (wsId: string, id: string) => api<void>(`${ws(wsId)}/agents/${enc(id)}`, { method: "DELETE" }),
+  runs: (wsId: string, id: string) => api<Conversation[]>(`${ws(wsId)}/agents/${enc(id)}/runs`),
+  /** Starts a run: the first event is `run {conversation_id}`, then the usual assistant events. */
+  run: (wsId: string, id: string, task: string, onEvent: (e: StreamEvent) => void, signal?: AbortSignal) =>
+    streamEvents(`${ws(wsId)}/agents/${enc(id)}/runs`, { body: { text: task }, onEvent, signal }),
+};
+
+export const connectionsApi = {
+  list: (wsId: string) => api<Connection[]>(`${ws(wsId)}/connections`),
+  /** Starts OAuth: the API sets a signed state cookie and returns the provider's consent URL. */
+  authorize: (wsId: string, connectorKey: string) =>
+    api<{ authorization_url: string }>(`${ws(wsId)}/connections/${enc(connectorKey)}/authorize`, { method: "POST" }),
+  connectToken: (wsId: string, connectorKey: string, token: string) =>
+    api<Connection>(`${ws(wsId)}/connections/${enc(connectorKey)}/token`, { method: "POST", body: { token } }),
+  remove: (wsId: string, connectionId: string) =>
+    api<void>(`${ws(wsId)}/connections/${enc(connectionId)}`, { method: "DELETE" }),
+  test: (wsId: string, connectionId: string) =>
+    api<ConnectionTestResult>(`${ws(wsId)}/connections/${enc(connectionId)}/test`, { method: "POST" }),
+  tools: (wsId: string, connectionId: string) => api<McpTool[]>(`${ws(wsId)}/connections/${enc(connectionId)}/tools`),
+  updateTool: (wsId: string, connectionId: string, toolId: string, body: ToolPatch) =>
+    api<McpTool>(`${ws(wsId)}/connections/${enc(connectionId)}/tools/${enc(toolId)}`, { method: "PATCH", body }),
+  executeTool: (wsId: string, connectionId: string, toolId: string, args: Record<string, unknown>) =>
+    api<Execution>(`${ws(wsId)}/connections/${enc(connectionId)}/tools/${enc(toolId)}/execute`, {
+      method: "POST",
+      body: { arguments: args },
+    }),
 };
 
 export interface ExecutionFilters {

@@ -8,7 +8,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  agentsApi,
+  assistantApi,
   catalogApi,
+  connectionsApi,
   invitationApi,
   mcpApi,
   meApi,
@@ -18,6 +21,7 @@ import {
 } from "@/lib/api/endpoints";
 import { isApiError } from "@/lib/api/client";
 import type {
+  AgentInput,
   Execution,
   InvitableRole,
   McpServerInput,
@@ -52,6 +56,15 @@ export const qk = {
     ["workspace", id, "mcp", "executions", filters] as const,
   executionsAll: (id: string) => ["workspace", id, "mcp", "executions"] as const,
   execution: (id: string, executionId: string) => ["workspace", id, "mcp", "execution", executionId] as const,
+  connections: (id: string) => ["workspace", id, "connections"] as const,
+  assistantStatus: (id: string) => ["workspace", id, "assistant", "status"] as const,
+  agents: (id: string) => ["workspace", id, "agents"] as const,
+  agent: (id: string, agentId: string) => ["workspace", id, "agents", agentId] as const,
+  agentRuns: (id: string, agentId: string) => ["workspace", id, "agents", agentId, "runs"] as const,
+  agentToolOptions: (id: string) => ["workspace", id, "agents", "tool-options"] as const,
+  conversations: (id: string) => ["workspace", id, "assistant", "conversations"] as const,
+  conversation: (id: string, conversationId: string) => ["workspace", id, "assistant", "conversation", conversationId] as const,
+  connectionTools: (id: string, connectionId: string) => ["workspace", id, "connections", connectionId, "tools"] as const,
 };
 
 const noRetryOn4xx = (failureCount: number, error: unknown) => {
@@ -332,10 +345,13 @@ export function useUpdateTool(id: string) {
   return useMutation({
     mutationFn: ({ toolId, patch }: { toolId: string; patch: ToolPatch }) => mcpApi.updateTool(id, toolId, patch),
     onSuccess: (tool: McpTool) => {
-      qc.setQueryData<McpTool[]>(qk.serverTools(id, tool.server_id), (prev) =>
-        prev?.map((t) => (t.id === tool.id ? tool : t)),
-      );
-      invalidateMcp(qc, id, tool.server_id);
+      const serverId = tool.server_id ?? undefined; // MCP tools always belong to a server
+      if (serverId) {
+        qc.setQueryData<McpTool[]>(qk.serverTools(id, serverId), (prev) =>
+          prev?.map((t) => (t.id === tool.id ? tool : t)),
+        );
+      }
+      invalidateMcp(qc, id, serverId);
     },
   });
 }
@@ -389,4 +405,157 @@ export function useApproval(id: string) {
     approve: useMutation({ mutationFn: (executionId: string) => mcpApi.approve(id, executionId), onSuccess: settle }),
     reject: useMutation({ mutationFn: (executionId: string) => mcpApi.reject(id, executionId), onSuccess: settle }),
   };
+}
+
+// ---------------------------------------------------------------- App connections
+
+export function useConnections(id: string) {
+  return useQuery({ queryKey: qk.connections(id), queryFn: () => connectionsApi.list(id), enabled: Boolean(id) });
+}
+
+export function useConnectionTools(id: string, connectionId: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.connectionTools(id, connectionId),
+    queryFn: () => connectionsApi.tools(id, connectionId),
+    enabled: enabled && Boolean(connectionId),
+  });
+}
+
+function invalidateConnections(qc: ReturnType<typeof useQueryClient>, id: string) {
+  qc.invalidateQueries({ queryKey: qk.connections(id) });
+  qc.invalidateQueries({ queryKey: qk.overview(id) });
+}
+
+/** OAuth apps: ask the API for the consent URL, then leave the app to sign in at the provider. */
+export function useStartConnect(id: string) {
+  return useMutation({
+    mutationFn: (connectorKey: string) => connectionsApi.authorize(id, connectorKey),
+    onSuccess: ({ authorization_url }) => {
+      window.location.assign(authorization_url);
+    },
+  });
+}
+
+export function useConnectWithToken(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ connectorKey, token }: { connectorKey: string; token: string }) =>
+      connectionsApi.connectToken(id, connectorKey, token),
+    onSuccess: () => invalidateConnections(qc, id),
+  });
+}
+
+export function useDisconnectApp(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (connectionId: string) => connectionsApi.remove(id, connectionId),
+    onSuccess: () => invalidateConnections(qc, id),
+  });
+}
+
+export function useTestConnection(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (connectionId: string) => connectionsApi.test(id, connectionId),
+    onSuccess: () => invalidateConnections(qc, id),
+  });
+}
+
+export function useUpdateConnectionTool(id: string, connectionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, patch }: { toolId: string; patch: ToolPatch }) =>
+      connectionsApi.updateTool(id, connectionId, toolId, patch),
+    onSuccess: (tool: McpTool) => {
+      qc.setQueryData<McpTool[]>(qk.connectionTools(id, connectionId), (prev) =>
+        prev?.map((t) => (t.id === tool.id ? tool : t)),
+      );
+      qc.invalidateQueries({ queryKey: qk.connections(id) });
+    },
+  });
+}
+
+export function useExecuteConnectionTool(id: string, connectionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, args }: { toolId: string; args: Record<string, unknown> }) =>
+      connectionsApi.executeTool(id, connectionId, toolId, args),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: qk.executionsAll(id) });
+      qc.invalidateQueries({ queryKey: qk.overview(id) });
+      qc.invalidateQueries({ queryKey: qk.connections(id) });
+    },
+  });
+}
+
+// ---------------------------------------------------------------- AI assistant
+
+export function useAssistantStatus(id: string) {
+  return useQuery({ queryKey: qk.assistantStatus(id), queryFn: () => assistantApi.status(id), enabled: Boolean(id) });
+}
+
+export function useConversations(id: string) {
+  return useQuery({ queryKey: qk.conversations(id), queryFn: () => assistantApi.conversations(id), enabled: Boolean(id) });
+}
+
+export function useConversation(id: string, conversationId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.conversation(id, conversationId ?? "none"),
+    queryFn: () => assistantApi.get(id, conversationId as string),
+    enabled: enabled && Boolean(conversationId),
+  });
+}
+
+export function useCreateConversation(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => assistantApi.create(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.conversations(id) }),
+  });
+}
+
+export function useDeleteConversation(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (conversationId: string) => assistantApi.remove(id, conversationId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.conversations(id) }),
+  });
+}
+
+// ---------------------------------------------------------------- AI agents
+
+export function useAgents(id: string) {
+  return useQuery({ queryKey: qk.agents(id), queryFn: () => agentsApi.list(id), enabled: Boolean(id) });
+}
+
+export function useAgent(id: string, agentId: string) {
+  return useQuery({ queryKey: qk.agent(id, agentId), queryFn: () => agentsApi.get(id, agentId), enabled: Boolean(agentId) });
+}
+
+export function useAgentRuns(id: string, agentId: string) {
+  return useQuery({ queryKey: qk.agentRuns(id, agentId), queryFn: () => agentsApi.runs(id, agentId), enabled: Boolean(agentId) });
+}
+
+export function useAgentToolOptions(id: string, enabled = true) {
+  return useQuery({ queryKey: qk.agentToolOptions(id), queryFn: () => agentsApi.toolOptions(id), enabled });
+}
+
+export function useSaveAgent(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, body }: { agentId?: string; body: AgentInput }) =>
+      agentId ? agentsApi.update(id, agentId, body) : agentsApi.create(id, body),
+    onSuccess: (agent) => {
+      qc.setQueryData(qk.agent(id, agent.id), agent);
+      qc.invalidateQueries({ queryKey: qk.agents(id), exact: true });
+    },
+  });
+}
+
+export function useDeleteAgent(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentId: string) => agentsApi.remove(id, agentId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.agents(id), exact: true }),
+  });
 }

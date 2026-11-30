@@ -1,4 +1,4 @@
-"""Transactional email delivery (SMTP), with a clearly-labelled console sender for development."""
+"""Transactional email delivery over SMTP: a local Mailpit inbox (mock) or a real provider (real)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 from html import escape
 from typing import Protocol
 
@@ -30,35 +30,51 @@ class EmailSender(Protocol):
     async def send(self, email: Email) -> None: ...
 
 
-class SmtpEmailSender:
-    def __init__(self, settings: Settings) -> None:
-        self.settings = settings
+@dataclass(frozen=True)
+class SmtpConfig:
+    host: str
+    port: int
+    username: str | None = None
+    password: str | None = None
+    starttls: bool = False
+    ssl: bool = False
 
-    def _send_sync(self, email: Email) -> None:
+
+class SmtpEmailSender:
+    """Delivers mail over SMTP. Used for both modes; only the server differs (Mailpit vs a real provider)."""
+
+    def __init__(self, config: SmtpConfig, sender: str, mode: str) -> None:
+        self.config = config
+        self.sender = sender
+        self.mode = mode
+
+    def _message(self, email: Email) -> EmailMessage:
         msg = EmailMessage()
-        msg["From"] = self.settings.email_from
+        msg["From"] = self.sender
         msg["To"] = email.to
         msg["Subject"] = email.subject
-        msg["Message-ID"] = make_msgid(domain="omnidesk.local")
+        msg["Date"] = formatdate(localtime=False)
+        domain = parseaddr(self.sender)[1].rpartition("@")[2] or "omnidesk.local"
+        msg["Message-ID"] = make_msgid(domain=domain)
         msg.set_content(email.text)
         msg.add_alternative(email.html, subtype="html")
-        assert self.settings.smtp_host
-        with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=15) as smtp:
-            if self.settings.smtp_starttls:
-                smtp.starttls(context=ssl.create_default_context())
-            if self.settings.smtp_username and self.settings.smtp_password:
-                smtp.login(self.settings.smtp_username, self.settings.smtp_password.get_secret_value())
-            smtp.send_message(msg)
+        return msg
+
+    def _send_sync(self, email: Email) -> None:
+        c = self.config
+        context = ssl.create_default_context()
+        smtp: smtplib.SMTP = (smtplib.SMTP_SSL(c.host, c.port, timeout=20, context=context) if c.ssl
+                              else smtplib.SMTP(c.host, c.port, timeout=20))
+        with smtp:
+            if c.starttls and not c.ssl:
+                smtp.starttls(context=context)
+            if c.username and c.password:
+                smtp.login(c.username, c.password)
+            smtp.send_message(self._message(email))
+        log.info("email_sent", mode=self.mode, subject=email.subject)
 
     async def send(self, email: Email) -> None:
         await asyncio.to_thread(self._send_sync, email)
-
-
-class ConsoleEmailSender:
-    """DEVELOPMENT ONLY: logs emails instead of sending them (used when SMTP_HOST is unset)."""
-
-    async def send(self, email: Email) -> None:
-        log.warning("dev_email_not_sent", to=email.to, subject=email.subject, body=email.text)
 
 
 class CapturingEmailSender:
@@ -71,8 +87,18 @@ class CapturingEmailSender:
         self.outbox.append(email)
 
 
-def build_email_sender(settings: Settings) -> EmailSender:
-    return SmtpEmailSender(settings) if settings.smtp_host else ConsoleEmailSender()
+def build_email_sender(settings: Settings) -> SmtpEmailSender:
+    """EMAIL_MODE=mock -> local Mailpit inbox; EMAIL_MODE=real -> the recipient's real inbox via SMTP_*."""
+    if settings.email_mode == "real":
+        assert settings.smtp_host  # enforced by Settings validation
+        config = SmtpConfig(
+            host=settings.smtp_host, port=settings.smtp_port, username=settings.smtp_username,
+            password=settings.smtp_password.get_secret_value() if settings.smtp_password else None,
+            starttls=settings.smtp_starttls, ssl=settings.smtp_ssl,
+        )
+    else:
+        config = SmtpConfig(host=settings.mock_smtp_host, port=settings.mock_smtp_port)
+    return SmtpEmailSender(config, settings.email_from, settings.email_mode)
 
 
 async def deliver(sender: EmailSender, email: Email) -> None:

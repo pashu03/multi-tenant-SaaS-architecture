@@ -1,0 +1,14 @@
+{
+  "name": "omnidesk-ai",
+  "private": true,
+  "description": "OmniDesk AI monorepo — root scripts for local development",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:down": "docker compose stop postgres redis mailpit",
+    "test:api": "cd apps/api && uv run pytest --timeout 120",
+    "test:web": "cd apps/web && npm run lint && npx tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
