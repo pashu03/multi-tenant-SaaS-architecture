@@ -1,0 +1,64 @@
+/* React Flow themed with the app's design tokens (light and dark follow the `.dark` class). */
+.od-flow {
+  --xy-background-color: var(--background);
+  --xy-background-pattern-color: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+  --xy-edge-stroke: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-edge-stroke-width: 1.5;
+  --xy-connectionline-stroke: var(--primary);
+  --xy-handle-background-color: var(--background);
+  --xy-handle-border-color: var(--muted-foreground);
+  --xy-minimap-background-color: var(--card);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-minimap-node-stroke-color: var(--border);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  --xy-edge-label-background-color: var(--card);
+  --xy-edge-label-color: var(--muted-foreground);
+  --xy-attribution-background-color: transparent;
+  --xy-selection-background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+  --xy-selection-border: 1px dashed var(--primary);
+}
+
+.od-flow .react-flow__controls {
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.od-flow .react-flow__minimap {
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.od-flow .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+
+.od-flow .react-flow__handle.connectingto,
+.od-flow .react-flow__handle:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.od-flow .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.od-flow .react-flow__node:focus-visible > div {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+.od-flow .react-flow__edge.selected .react-flow__edge-path,
+.od-flow .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--primary);
+  stroke-width: 2.25;
+}

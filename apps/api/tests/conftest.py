@@ -98,7 +98,8 @@ def migrated(settings: Settings) -> None:
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_DIR, env=env, check=True)
 
 
-TABLES_TO_TRUNCATE = ("assistant_messages", "assistant_conversations", "mcp_executions", "mcp_tools",
+TABLES_TO_TRUNCATE = ("workflow_run_steps", "workflow_runs", "workflow_versions", "workflows",
+                      "assistant_messages", "assistant_conversations", "mcp_executions", "mcp_tools",
                       "app_connections", "mcp_servers", "secrets", "subscriptions", "invitations", "audit_logs",
                       "workspace_members", "workspaces", "oauth_accounts", "email_tokens", "user_sessions",
                       "users")

@@ -9,6 +9,7 @@ from omnidesk.models.identity import EmailToken, OAuthAccount, User, UserSession
 from omnidesk.models.mcp import McpExecution, McpServer, McpTool
 from omnidesk.models.secrets import Secret
 from omnidesk.models.tenancy import Invitation, Workspace, WorkspaceMember
+from omnidesk.models.workflows import Workflow, WorkflowRun, WorkflowRunStep, WorkflowVersion
 
 __all__ = [
     "AiAgent",
@@ -27,6 +28,10 @@ __all__ = [
     "Subscription",
     "User",
     "UserSession",
+    "Workflow",
+    "WorkflowRun",
+    "WorkflowRunStep",
+    "WorkflowVersion",
     "Workspace",
     "WorkspaceMember",
 ]

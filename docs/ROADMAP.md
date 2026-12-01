@@ -71,7 +71,7 @@ signatures on tool calls) is kept with each call.
 | Live model | Conversations and tool calls against the real Gemini API | ✅ verified manually with a Gemini key (chat + MCP tool call round trip); automated tests use an OpenAI-compatible fake served to the real `openai` SDK |
 | Not yet | Bring-your-own key per workspace; per-message model choice; long-conversation summarisation; source citations | ⬜ |
 
-## Phase 5 — Agents and workflow automation 🟡
+## Phase 5 — Agents and workflow automation ✅
 
 ### AI Agents ✅
 
@@ -88,15 +88,23 @@ own tools, so a shared agent always acts through the runner's own accounts and p
 | Runs | A run is an assistant conversation bound to the agent (`source: agent` executions, approvals, follow-ups); deleting the agent deletes its runs | ✅ |
 | UI | Agents page with templates, editor (tool picker, approval modes, limits, sharing), run page with history | ✅ `e2e/agents.spec.ts`; verified live with Gemini |
 
-### Workflow automation ⬜
+### Workflow automation ✅
 
+Visual automations that run in the background as their owner. Design and API: [WORKFLOWS.md](WORKFLOWS.md).
 
-Agent builder (instructions, model, tools, knowledge, memory, permissions, limits, schedule).
-React Flow editor. Durable executions with idempotency keys and bounded retries. Versioning,
-import/export, templates, real-time progress.
-
-*Acceptance*: a duplicate trigger produces exactly one side effect. A failed step retries with
-backoff and then surfaces an error. Cancellation stops in-flight runs.
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Editing | Graph of trigger + steps (action, AI, condition, filter, transform, HTTP, delay, approval, notify, output); validation with per-step issues; drafts can be invalid but can't be enabled or run | ✅ `test_workflows.py` |
+| Versions | Every graph change is a new version; runs pin their version; restore; export/import (`omnidesk.workflow/v1`, secrets stripped); 5 templates | ✅ |
+| Triggers | Manual (test runs, works while disabled), schedule (interval or daily/weekdays in a time zone), webhook (secret URL, rotation, `Idempotency-Key`) | ✅ |
+| Exactly once | A duplicate trigger (webhook key, two schedulers racing on one slot) creates one run; an action's execution id is saved before it runs, so a crashed run resumes without repeating it | ✅ |
+| Durability | Runs, delays, approvals and retry backoff live in PostgreSQL; runners claim with `SKIP LOCKED` + lease; an expired lease is picked up again | ✅ |
+| Retries | Per-step attempts (1–5) with doubling backoff for temporary failures; write actions are never retried automatically; final failure surfaces the error on the run | ✅ |
+| Approvals | Actions follow the tool policy (plus optional forced approval); approval steps; rejecting fails the run | ✅ |
+| Cancellation | Stops before the next step; in-flight HTTP/AI calls and delays are interrupted; pending action approvals are withdrawn | ✅ |
+| Safety | Runs as the owner under RLS; workflows private to their owner; HTTP steps use the SSRF-guarded egress policy; secret headers encrypted and never returned/exported; plan limits (`workflow_runs_monthly`, AI credits) | ✅ |
+| UI | React Flow editor, run view with live progress | see `apps/web` |
+| Not yet | App-event triggers (e.g. "new Gmail message"), loop steps | ⬜ planned |
 
 ## Phase 6 — Knowledge and productivity ⬜
 

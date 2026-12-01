@@ -614,3 +614,128 @@ class AgentOut(Model):
     last_run_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+# ---- Workflow Automation ----------------------------------------------------------
+class WorkflowIssueOut(Model):
+    node_id: str | None
+    field: str | None
+    message: str
+
+
+class WorkflowRunBrief(Model):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+
+
+class WorkflowSummaryOut(Model):
+    id: uuid.UUID
+    name: str
+    description: str
+    enabled: bool
+    trigger_kind: Literal["manual", "schedule", "webhook"]
+    trigger_summary: str
+    next_run_at: datetime | None
+    version: int
+    valid: bool
+    last_run: WorkflowRunBrief | None
+    run_count: int
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkflowDetailOut(WorkflowSummaryOut):
+    graph: dict[str, Any]
+    issues: list[WorkflowIssueOut]
+    webhook_url: str | None
+
+
+class WorkflowCreateIn(Model):
+    name: Name
+    description: Annotated[str, StringConstraints(max_length=500)] = ""
+    graph: dict[str, Any] | None = None
+    template_key: Annotated[str, StringConstraints(max_length=60)] | None = None
+
+
+class WorkflowUpdateIn(Model):
+    name: Name | None = None
+    description: Annotated[str, StringConstraints(max_length=500)] | None = None
+    graph: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+
+class WorkflowImportIn(Model):
+    document: dict[str, Any]
+
+
+class WorkflowTemplateOut(Model):
+    key: str
+    name: str
+    description: str
+    apps: list[str]
+    graph: dict[str, Any]
+
+
+class WorkflowToolOptionOut(AgentToolOptionOut):
+    input_schema: dict[str, Any]
+
+
+class WorkflowVersionOut(Model):
+    version: int
+    created_at: datetime
+    created_by: UserRef | None
+    node_count: int
+
+
+class WorkflowRunIn(Model):
+    input: dict[str, Any] | None = None
+
+
+class WorkflowRunErrorOut(Model):
+    code: str
+    message: str | None
+    node_id: str | None = None
+
+
+class WorkflowRunOut(Model):
+    id: uuid.UUID
+    workflow_id: uuid.UUID
+    workflow_name: str
+    version: int
+    status: Literal["queued", "running", "waiting", "succeeded", "failed", "cancelled"]
+    trigger: Literal["manual", "schedule", "webhook"]
+    input: Any
+    output: Any | None
+    error: WorkflowRunErrorOut | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class WorkflowStepOut(Model):
+    id: uuid.UUID
+    node_id: str
+    node_type: str
+    status: Literal["running", "waiting", "succeeded", "failed", "skipped", "cancelled"]
+    attempt: int
+    input: Any | None
+    output: Any | None
+    error: WorkflowRunErrorOut | None
+    waiting_for: Literal["approval", "action_approval", "delay", "retry"] | None
+    resume_at: datetime | None
+    execution: ExecutionOut | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class WorkflowRunDetailOut(WorkflowRunOut):
+    graph: dict[str, Any]
+    steps: list[WorkflowStepOut]
+
+
+class WebhookAcceptedOut(Model):
+    run_id: uuid.UUID
+    status: str
+    duplicate: bool

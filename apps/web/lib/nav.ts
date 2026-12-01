@@ -123,7 +123,7 @@ export const MODULES: ModuleDef[] = [
     icon: Workflow,
     group: "automate",
     phase: 5,
-    implemented: false,
+    implemented: true,
     summary: "A visual, node-based builder for triggers, MCP tool calls, AI steps and approvals.",
     planned: [
       "Drag-and-drop editor with triggers, conditions, loops, HTTP and human-approval nodes",
@@ -287,11 +287,16 @@ export interface ResolvedModule extends ModuleDef {
  * Combine the static module list with the server's /meta module statuses.
  * A module is only "available" when the server says so AND this web build has a page for it.
  */
-export function resolveModules(meta: Meta | undefined, permissions: readonly string[] | undefined): ResolvedModule[] {
+export function resolveModules(
+  meta: Meta | undefined,
+  permissions: readonly string[] | undefined,
+  /** Modules proven available by a working API even if /meta hasn't caught up yet. */
+  probedAvailable: ReadonlySet<ModuleKey> = new Set(),
+): ResolvedModule[] {
   const serverModules = new Map(meta?.modules.map((m) => [m.key, m]) ?? []);
   return MODULES.filter((m) => !m.permission || !permissions || permissions.includes(m.permission)).map((m) => {
     const server = serverModules.get(m.key);
-    const serverAvailable = server ? server.status === "available" : m.implemented;
+    const serverAvailable = probedAvailable.has(m.key) || (server ? server.status === "available" : m.implemented);
     return {
       ...m,
       status: serverAvailable && m.implemented ? "available" : "planned",

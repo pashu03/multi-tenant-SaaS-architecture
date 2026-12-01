@@ -98,8 +98,13 @@ class Database:
         else:
             common.update(pool_size=settings.db_pool_size, max_overflow=settings.db_max_overflow)
         self.app_engine: AsyncEngine = create_async_engine(settings.database_url, **common)
+        # Small dedicated pool for the few audited cross-tenant paths (the workflow runner uses it every
+        # few seconds, so reconnecting each time would be wasteful). Workers that create one event loop
+        # per task use NullPool for both engines.
+        system_pool: dict[str, Any] = (
+            {"poolclass": NullPool} if settings.db_use_null_pool else {"pool_size": 2, "max_overflow": 3})
         self.system_engine: AsyncEngine = create_async_engine(
-            settings.database_system_url, pool_pre_ping=True, poolclass=NullPool
+            settings.database_system_url, pool_pre_ping=True, **system_pool
         )
         self.app_sessions = async_sessionmaker(
             self.app_engine, expire_on_commit=False, sync_session_class=TenantSession

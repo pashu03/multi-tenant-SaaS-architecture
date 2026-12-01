@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -12,7 +14,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from omnidesk import __version__
-from omnidesk.api.routes import agents, assistant, auth, connections, mcp, me, platform, workspaces
+from omnidesk.api.routes import agents, assistant, auth, connections, mcp, me, platform, workflows, workspaces
 from omnidesk.api.state import Services, build_services
 from omnidesk.core.config import Settings, get_settings
 from omnidesk.core.errors import install_error_handlers
@@ -39,9 +41,17 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         app.state.oauth_providers = build_providers(settings, app.state.oauth_http)
         log.info("startup", version=__version__, env=settings.app_env,
                  limiter=app.state.services.limiter.backend)
+        runner: asyncio.Task[None] | None = None
+        if settings.workflow_runner_enabled and settings.app_env != "test":
+            runner = asyncio.create_task(app.state.services.workflows.run_forever(
+                settings.workflow_runner_interval_seconds))
         try:
             yield
         finally:
+            if runner is not None:
+                runner.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await runner
             await app.state.oauth_http.aclose()
             if services is None:
                 await app.state.services.close()
@@ -77,8 +87,9 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
-    for module in (platform, auth, me, workspaces, mcp, connections, assistant, agents):
+    for module in (platform, auth, me, workspaces, mcp, connections, assistant, agents, workflows):
         app.include_router(module.router)
+    app.include_router(workflows.hooks)
     return app
 
 

@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     assistant_max_tools: int = 100
     assistant_tool_result_chars: int = 20_000
 
+    # ---- Workflow Automation (Phase 5) -------------------------------------
+    # The runner lives inside the API process (one `npm run dev` runs everything). Several API processes
+    # are safe: runs are claimed with row locks and leases. Set false where a dedicated worker runs it.
+    workflow_runner_enabled: bool = True
+    workflow_runner_interval_seconds: float = 2.0
+
     # ---- MCP Gateway -----------------------------------------------------
     mcp_allow_http: bool = False
     mcp_allow_private_networks: bool = False

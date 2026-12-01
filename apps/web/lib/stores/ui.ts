@@ -127,10 +127,12 @@ export function useUIHydrated(): boolean {
 interface UIEvents {
   commandOpen: boolean;
   createServerOpen: boolean;
+  createWorkflowOpen: boolean;
   createWorkspaceOpen: boolean;
   mobileNavOpen: boolean;
   setCommandOpen: (open: boolean) => void;
   setCreateServerOpen: (open: boolean) => void;
+  setCreateWorkflowOpen: (open: boolean) => void;
   setCreateWorkspaceOpen: (open: boolean) => void;
   setMobileNavOpen: (open: boolean) => void;
 }
@@ -138,10 +140,12 @@ interface UIEvents {
 export const useUIEvents = create<UIEvents>()((set) => ({
   commandOpen: false,
   createServerOpen: false,
+  createWorkflowOpen: false,
   createWorkspaceOpen: false,
   mobileNavOpen: false,
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   setCreateServerOpen: (createServerOpen) => set({ createServerOpen }),
+  setCreateWorkflowOpen: (createWorkflowOpen) => set({ createWorkflowOpen }),
   setCreateWorkspaceOpen: (createWorkspaceOpen) => set({ createWorkspaceOpen }),
   setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
 }));

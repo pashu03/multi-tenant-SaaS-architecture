@@ -18,6 +18,7 @@ from omnidesk.integrations.service import ConnectionService
 from omnidesk.mcp.client import McpClientFactory, McpGatewayClient
 from omnidesk.mcp.service import McpService
 from omnidesk.services.secrets import DatabaseSecretStore
+from omnidesk.workflows.engine import WorkflowService
 
 
 @dataclass
@@ -31,6 +32,7 @@ class Services:
     mcp: McpService
     connections: ConnectionService
     assistant: AssistantService
+    workflows: WorkflowService
 
     async def close(self) -> None:
         await self.assistant.close()
@@ -51,8 +53,10 @@ def build_services(settings: Settings, *, email: EmailSender | None = None, limi
     mcp = McpService(settings, client, secrets, limiter)
     connections = ConnectionService(settings, secrets, limiter, http=connector_http)
     mcp.connections = connections
+    email = email or build_email_sender(settings)
+    assistant = AssistantService(settings, db, mcp, llm=llm)
     return Services(
-        settings=settings, db=db, limiter=limiter, email=email or build_email_sender(settings), secrets=secrets,
-        egress=egress, mcp=mcp, connections=connections,
-        assistant=AssistantService(settings, db, mcp, llm=llm),
+        settings=settings, db=db, limiter=limiter, email=email, secrets=secrets,
+        egress=egress, mcp=mcp, connections=connections, assistant=assistant,
+        workflows=WorkflowService(settings, db, mcp, assistant, secrets, egress, email),
     )

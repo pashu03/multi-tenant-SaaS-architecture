@@ -47,6 +47,7 @@ from omnidesk.models import (
     McpServer,
     McpTool,
     User,
+    WorkflowRunStep,
     Workspace,
 )
 from omnidesk.services import audit, entitlements
@@ -184,11 +185,17 @@ class AssistantService:
 
     # -- quota -------------------------------------------------------------------------
     async def credits_used(self, session: AsyncSession, workspace_id: uuid.UUID) -> int:
+        """AI requests this month: assistant/agent model turns plus workflow AI steps."""
         start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        return int((await session.execute(
+        chat = int((await session.execute(
             select(func.count()).select_from(AssistantMessage).where(
                 AssistantMessage.workspace_id == workspace_id, AssistantMessage.kind == "assistant",
                 AssistantMessage.created_at >= start))).scalar_one())
+        steps = int((await session.execute(
+            select(func.coalesce(func.sum(WorkflowRunStep.attempt), 0)).where(
+                WorkflowRunStep.workspace_id == workspace_id, WorkflowRunStep.node_type == "ai",
+                WorkflowRunStep.started_at >= start))).scalar_one())
+        return chat + steps
 
     # -- persistence helpers -----------------------------------------------------------
     @staticmethod

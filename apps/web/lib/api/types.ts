@@ -149,6 +149,7 @@ export type Permission =
   | "integrations.connect"
   | "integrations.manage"
   | "agents.create"
+  | "workflows.create"
   | "mcp.read"
   | "mcp.manage"
   | "mcp.execute"
@@ -596,4 +597,176 @@ export interface JsonSchema {
   anyOf?: JsonSchema[];
   oneOf?: JsonSchema[];
   [k: string]: unknown;
+}
+
+// ---------------------------------------------------------------- Workflow automation (docs/WORKFLOWS.md)
+
+export type WorkflowNodeType =
+  | "trigger"
+  | "tool"
+  | "ai"
+  | "condition"
+  | "filter"
+  | "transform"
+  | "http"
+  | "delay"
+  | "approval"
+  | "notify"
+  | "output";
+
+export type TriggerKind = "manual" | "schedule" | "webhook";
+
+export type WorkflowSchedule =
+  | { mode: "interval"; every_minutes: number }
+  | { mode: "daily"; time: string; weekdays?: number[]; timezone: string };
+
+export type ConditionOperator =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "not_contains"
+  | "greater_than"
+  | "less_than"
+  | "is_empty"
+  | "is_not_empty"
+  | "is_true"
+  | "is_false";
+
+export interface WorkflowRetry {
+  max_attempts?: number;
+  backoff_seconds?: number;
+}
+
+/** Node config is type-specific (see docs/WORKFLOWS.md); kept loose so unknown keys round-trip. */
+export type WorkflowNodeConfig = Record<string, unknown>;
+
+export interface WorkflowNode {
+  id: string;
+  type: WorkflowNodeType;
+  position: { x: number; y: number };
+  label?: string;
+  config: WorkflowNodeConfig;
+  retry?: WorkflowRetry;
+}
+
+export interface WorkflowEdge {
+  id: string;
+  source: string;
+  target: string;
+  source_handle: "true" | "false" | null;
+}
+
+export interface WorkflowGraph {
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+}
+
+export interface WorkflowIssue {
+  node_id: string | null;
+  field: string | null;
+  message: string;
+}
+
+export type WorkflowRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+export type WorkflowStepStatus = "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled";
+
+export interface WorkflowSummary {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  trigger_kind: TriggerKind;
+  trigger_summary: string;
+  next_run_at: ISODate | null;
+  version: number;
+  valid: boolean;
+  last_run: { id: string; status: WorkflowRunStatus; created_at: ISODate } | null;
+  run_count: number;
+  /** e.g. a scheduled run skipped because the plan limit is used up. */
+  last_error?: string | null;
+  created_at: ISODate;
+  updated_at: ISODate;
+}
+
+export interface WorkflowDetail extends WorkflowSummary {
+  graph: WorkflowGraph;
+  issues: WorkflowIssue[];
+  webhook_url: string | null;
+}
+
+export interface WorkflowTemplate {
+  key: string;
+  name: string;
+  description: string;
+  apps: string[];
+  graph: WorkflowGraph;
+}
+
+export interface WorkflowToolOption extends AgentToolOption {
+  input_schema?: JsonSchema;
+}
+
+export interface WorkflowVersion {
+  version: number;
+  created_at: ISODate;
+  created_by: { id: string; full_name?: string | null; email?: string | null } | null;
+  node_count: number;
+}
+
+export interface WorkflowExport {
+  format: "omnidesk.workflow/v1";
+  name: string;
+  description: string;
+  graph: WorkflowGraph;
+}
+
+export interface WorkflowRun {
+  id: string;
+  workflow_id: string;
+  workflow_name: string;
+  version: number;
+  status: WorkflowRunStatus;
+  trigger: TriggerKind;
+  input: unknown;
+  output: unknown;
+  error: { code: string; message: string; node_id?: string | null } | null;
+  created_at: ISODate;
+  started_at: ISODate | null;
+  finished_at: ISODate | null;
+}
+
+export interface WorkflowStep {
+  id: string;
+  node_id: string;
+  node_type: WorkflowNodeType;
+  status: WorkflowStepStatus;
+  attempt: number;
+  input: unknown;
+  output: unknown;
+  error: { code: string; message: string } | null;
+  /** "retry": failed with a temporary error; runs again at resume_at (attempt = next attempt). */
+  waiting_for: "approval" | "action_approval" | "delay" | "retry" | null;
+  resume_at: ISODate | null;
+  execution: Execution | null;
+  started_at: ISODate | null;
+  finished_at: ISODate | null;
+}
+
+export interface WorkflowRunDetail extends WorkflowRun {
+  graph: WorkflowGraph;
+  steps: WorkflowStep[];
+}
+
+export interface WorkflowCreateInput {
+  name: string;
+  description?: string;
+  graph?: WorkflowGraph;
+  template_key?: string;
+}
+
+export interface WorkflowPatch {
+  name?: string;
+  description?: string;
+  graph?: WorkflowGraph;
+  enabled?: boolean;
 }

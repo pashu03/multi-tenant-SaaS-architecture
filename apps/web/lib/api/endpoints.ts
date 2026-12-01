@@ -36,6 +36,16 @@ import type {
   UserResponse,
   Workspace,
   WorkspaceDetail,
+  WorkflowCreateInput,
+  WorkflowDetail,
+  WorkflowExport,
+  WorkflowPatch,
+  WorkflowRun,
+  WorkflowRunDetail,
+  WorkflowSummary,
+  WorkflowTemplate,
+  WorkflowToolOption,
+  WorkflowVersion,
 } from "./types";
 
 const ws = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -198,4 +208,44 @@ export const mcpApi = {
     api<Execution>(`${ws(wsId)}/mcp/executions/${enc(executionId)}/approve`, { method: "POST" }),
   reject: (wsId: string, executionId: string) =>
     api<Execution>(`${ws(wsId)}/mcp/executions/${enc(executionId)}/reject`, { method: "POST" }),
+};
+
+export const workflowsApi = {
+  list: (wsId: string) => api<WorkflowSummary[]>(`${ws(wsId)}/workflows`),
+  templates: (wsId: string) => api<WorkflowTemplate[]>(`${ws(wsId)}/workflows/templates`),
+  toolOptions: (wsId: string) => api<WorkflowToolOption[]>(`${ws(wsId)}/workflows/tool-options`),
+  create: (wsId: string, body: WorkflowCreateInput) =>
+    api<WorkflowDetail>(`${ws(wsId)}/workflows`, { method: "POST", body }),
+  importDocument: (wsId: string, document: unknown) =>
+    api<WorkflowDetail>(`${ws(wsId)}/workflows/import`, { method: "POST", body: { document } }),
+  get: (wsId: string, id: string) => api<WorkflowDetail>(`${ws(wsId)}/workflows/${enc(id)}`),
+  update: (wsId: string, id: string, body: WorkflowPatch) =>
+    api<WorkflowDetail>(`${ws(wsId)}/workflows/${enc(id)}`, { method: "PATCH", body }),
+  remove: (wsId: string, id: string) => api<void>(`${ws(wsId)}/workflows/${enc(id)}`, { method: "DELETE" }),
+  exportDocument: (wsId: string, id: string) => api<WorkflowExport>(`${ws(wsId)}/workflows/${enc(id)}/export`),
+  versions: (wsId: string, id: string) => api<WorkflowVersion[]>(`${ws(wsId)}/workflows/${enc(id)}/versions`),
+  restoreVersion: (wsId: string, id: string, version: number) =>
+    api<WorkflowDetail>(`${ws(wsId)}/workflows/${enc(id)}/versions/${version}/restore`, { method: "POST" }),
+  rotateWebhook: (wsId: string, id: string) =>
+    api<WorkflowDetail>(`${ws(wsId)}/workflows/${enc(id)}/webhook/rotate`, { method: "POST" }),
+  startRun: (wsId: string, id: string, input?: unknown) =>
+    api<WorkflowRun>(`${ws(wsId)}/workflows/${enc(id)}/runs`, {
+      method: "POST",
+      body: input === undefined ? {} : { input },
+    }),
+  runs: (wsId: string, id: string, cursor?: string | null) =>
+    api<Page<WorkflowRun>>(`${ws(wsId)}/workflows/${enc(id)}/runs`, {
+      query: { limit: 25, cursor: cursor ?? undefined },
+    }),
+  run: (wsId: string, runId: string) => api<WorkflowRunDetail>(`${ws(wsId)}/workflow-runs/${enc(runId)}`),
+  cancelRun: (wsId: string, runId: string) =>
+    api<WorkflowRun>(`${ws(wsId)}/workflow-runs/${enc(runId)}/cancel`, { method: "POST" }),
+  approveStep: (wsId: string, runId: string, stepId: string) =>
+    api<WorkflowRunDetail>(`${ws(wsId)}/workflow-runs/${enc(runId)}/steps/${enc(stepId)}/approve`, {
+      method: "POST",
+    }),
+  rejectStep: (wsId: string, runId: string, stepId: string) =>
+    api<WorkflowRunDetail>(`${ws(wsId)}/workflow-runs/${enc(runId)}/steps/${enc(stepId)}/reject`, {
+      method: "POST",
+    }),
 };

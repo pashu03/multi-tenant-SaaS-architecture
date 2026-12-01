@@ -43,6 +43,7 @@ export const workspace = {
     "integrations.connect",
     "integrations.manage",
     "agents.create",
+    "workflows.create",
     "mcp.read",
     "mcp.manage",
     "mcp.execute",
@@ -227,6 +228,7 @@ export async function mockApi(page: Page) {
     if (path === `${ws}/mcp/executions/exec-1`) return json(route, approved ? succeededExecution : pendingExecution);
     if (path.startsWith(`${ws}/mcp/executions`)) return json(route, { items: [approved ? succeededExecution : pendingExecution], next_cursor: null });
     if (path === `${ws}/connections`) return json(route, []);
+    if (path === `${ws}/workflows`) return json(route, []);
     if (path === "/integrations/catalog") return json(route, []);
     return json(route, { code: "not_found", detail: `No fixture for ${method} ${path}` }, 404);
   });

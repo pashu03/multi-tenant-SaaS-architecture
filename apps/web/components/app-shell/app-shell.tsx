@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/api/client";
 import { resolveModules } from "@/lib/nav";
 import { useMe, useMeta, useWorkspace } from "@/lib/queries";
+import { useWorkflows } from "@/lib/workflow-queries";
 import { useUIEvents, useUIStore } from "@/lib/stores/ui";
 import { CommandPalette } from "./command-palette";
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
@@ -33,9 +34,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (workspace.data) setLastWorkspaceId(workspace.data.id);
   }, [workspace.data, setLastWorkspaceId]);
 
+  // Show Workflow Automation as soon as its API answers, even if /meta still reports it as planned.
+  const workflowsMeta = meta.data?.modules.find((m) => m.key === "workflows");
+  const workflowsProbe = useWorkflows(workspaceId, {
+    enabled: Boolean(workspace.data) && workflowsMeta?.status !== "available",
+    retry: false,
+  });
+  const probed = workflowsProbe.isSuccess;
   const modules = useMemo(
-    () => resolveModules(meta.data, workspace.data?.permissions),
-    [meta.data, workspace.data?.permissions],
+    () => resolveModules(meta.data, workspace.data?.permissions, probed ? new Set(["workflows" as const]) : undefined),
+    [meta.data, workspace.data?.permissions, probed],
   );
 
   if (workspace.isError || me.isError) {

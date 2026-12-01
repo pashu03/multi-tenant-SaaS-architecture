@@ -32,8 +32,8 @@ def main() -> int:
         "SECRET_ENCRYPTION_KEYS": f"k1:{base64.b64encode(secrets.token_bytes(32)).decode()}",
         "POSTGRES_PASSWORD": pg_owner,
         "OMNIDESK_APP_DB_PASSWORD": pg_app,
-        "DATABASE_URL": f"postgresql+asyncpg://omnidesk_app:{pg_app}@localhost:5432/omnidesk",
-        "DATABASE_SYSTEM_URL": f"postgresql+asyncpg://omnidesk:{pg_owner}@localhost:5432/omnidesk",
+        "DATABASE_URL": f"postgresql+asyncpg://omnidesk_app:{pg_app}@127.0.0.1:5432/omnidesk",
+        "DATABASE_SYSTEM_URL": f"postgresql+asyncpg://omnidesk:{pg_owner}@127.0.0.1:5432/omnidesk",
     }
 
     lines = []

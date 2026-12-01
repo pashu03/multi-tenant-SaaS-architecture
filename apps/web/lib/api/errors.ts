@@ -62,7 +62,15 @@ export function messageForCode(code: string | null | undefined, fallback?: strin
  * returned both for deleting and for inviting). For these the server's own
  * `detail` is more precise than a generic mapping.
  */
-const CONTEXTUAL_CODES = new Set(["personal_workspace", "plan_limit", "confirmation_mismatch", "last_owner"]);
+const CONTEXTUAL_CODES = new Set([
+  "personal_workspace",
+  "plan_limit",
+  "confirmation_mismatch",
+  "last_owner",
+  "workflow_invalid",
+  "workflow_disabled",
+  "not_active",
+]);
 
 /** Best message for any thrown value: prefers the code mapping, then the API detail. */
 export function errorMessage(error: unknown, fallback?: string): string {

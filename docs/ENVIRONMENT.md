@@ -95,6 +95,13 @@ Usage is capped per workspace by the plan's `ai_credits_monthly` (one credit = o
 For offline end-to-end testing without a key, run `uv run python scripts/fake_llm_server.py` and start
 the API with `AI_API_KEY=fake AI_BASE_URL=http://127.0.0.1:8899/v1/`.
 
+## Workflow automation
+
+| Variable | Default | Description |
+|---|---|---|
+| `WORKFLOW_RUNNER_ENABLED` | `true` | Run the workflow runner inside the API process (so `npm run dev` runs everything). Safe with several API processes: runs are claimed with row locks and leases |
+| `WORKFLOW_RUNNER_INTERVAL_SECONDS` | `2` | How often the runner checks for due schedules, delays and retries (new runs start immediately) |
+
 ## MCP Gateway
 
 | Variable | Default | Description |

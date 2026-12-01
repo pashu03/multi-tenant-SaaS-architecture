@@ -452,12 +452,13 @@ async def approve_execution(execution_id: uuid.UUID, ctx: Read, services: Servic
                        metadata={"tool": execution.qualified_name}, meta=meta)
     await services.mcp.run(session, execution, tool, server=server, connection=connection)
     await record_execution_audit(session, execution, ctx.user.id, meta)
+    await services.workflows.on_execution_decided(session, execution)
     await session.flush()
     return (await executions_out(session, [execution]))[0]
 
 
 @router.post("/executions/{execution_id}/reject", response_model=s.ExecutionOut)
-async def reject_execution(execution_id: uuid.UUID, ctx: Read, session: SessionDep,
+async def reject_execution(execution_id: uuid.UUID, ctx: Read, services: ServicesDep, session: SessionDep,
                            meta: MetaDep) -> s.ExecutionOut:
     execution = await _get_execution(session, execution_id, ctx, lock=True)
     await _check_can_decide(session, execution, ctx)
@@ -468,6 +469,7 @@ async def reject_execution(execution_id: uuid.UUID, ctx: Read, session: SessionD
     await audit.record(session, "mcp.tool.rejected", workspace_id=ctx.workspace_id, actor_user_id=ctx.user.id,
                        target_type="mcp_execution", target_id=execution.id,
                        metadata={"tool": execution.qualified_name}, meta=meta)
+    await services.workflows.on_execution_decided(session, execution)
     await session.flush()
     return (await executions_out(session, [execution]))[0]
 

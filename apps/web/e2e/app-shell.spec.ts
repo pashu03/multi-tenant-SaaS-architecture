@@ -14,7 +14,8 @@ test.describe("workspace app (mocked API contract)", () => {
     await expect(page.getByRole("region", { name: "Important email" })).toContainText("Not connected");
     await expect(page.getByText("Connect your apps")).toBeVisible();
     // Planned modules are labelled in the nav.
-    await expect(page.getByRole("link", { name: /Workflow Automation/ })).toContainText("Soon");
+    await expect(page.getByRole("link", { name: /Universal Search/ })).toContainText("Soon");
+    await expect(page.getByRole("link", { name: /Workflow Automation/ })).not.toContainText("Soon");
     await expect(page.getByRole("link", { name: /AI Assistant/ })).not.toContainText("Soon");
     expect(consoleErrors, consoleErrors.join(" | ")).toEqual([]);
   });
@@ -98,7 +99,7 @@ test.describe("workspace app (mocked API contract)", () => {
 
   test("planned module pages explain the roadmap instead of faking data", async ({ page }) => {
     await mockApi(page);
-    await page.goto(`/w/${WS_ID}/workflows`);
-    await expect(page.getByText("Planned · Phase 5")).toBeVisible();
+    await page.goto(`/w/${WS_ID}/search`);
+    await expect(page.getByText("Planned · Phase 6")).toBeVisible();
   });
 });
