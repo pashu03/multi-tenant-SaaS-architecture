@@ -21,7 +21,7 @@ router = APIRouter(tags=["platform"])
 # Module availability drives the web app's navigation. Only implemented modules are "available".
 MODULES: tuple[tuple[str, str, int | None], ...] = (
     ("overview", "available", None), ("assistant", "available", None), ("applications", "available", None),
-    ("mcp_marketplace", "planned", 3), ("mcp_servers", "available", None), ("agents", "available", None),
+    ("mcp_marketplace", "available", None), ("mcp_servers", "available", None), ("agents", "available", None),
     ("workflows", "available", None), ("search", "planned", 6), ("tasks", "planned", 6), ("calendar", "planned", 6),
     ("knowledge", "planned", 6), ("activity", "available", None), ("executions", "available", None),
     ("analytics", "planned", 7), ("team", "available", None), ("settings", "available", None),

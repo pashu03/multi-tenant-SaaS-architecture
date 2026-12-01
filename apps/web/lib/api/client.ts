@@ -216,7 +216,7 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
 export function fieldErrorMap(error: ApiError): Record<string, string> {
   const map: Record<string, string> = {};
   for (const item of error.errors) {
-    const loc = item.loc.filter((part) => part !== "body" && part !== "query" && part !== "path");
+    const loc = (Array.isArray(item.loc) ? item.loc : []).filter((part) => part !== "body" && part !== "query" && part !== "path");
     const key = loc.join(".");
     if (key && !map[key]) map[key] = item.msg;
   }

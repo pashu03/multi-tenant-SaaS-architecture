@@ -14,7 +14,18 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from omnidesk import __version__
-from omnidesk.api.routes import agents, assistant, auth, connections, mcp, me, platform, workflows, workspaces
+from omnidesk.api.routes import (
+    agents,
+    assistant,
+    auth,
+    connections,
+    marketplace,
+    mcp,
+    me,
+    platform,
+    workflows,
+    workspaces,
+)
 from omnidesk.api.state import Services, build_services
 from omnidesk.core.config import Settings, get_settings
 from omnidesk.core.errors import install_error_handlers
@@ -90,6 +101,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     for module in (platform, auth, me, workspaces, mcp, connections, assistant, agents, workflows):
         app.include_router(module.router)
     app.include_router(workflows.hooks)
+    app.include_router(marketplace.router)
+    app.include_router(marketplace.admin)
     return app
 
 

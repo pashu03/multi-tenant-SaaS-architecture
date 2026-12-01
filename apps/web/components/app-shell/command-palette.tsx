@@ -6,6 +6,7 @@ import {
   Moon,
   Plus,
   Server,
+  Store,
   Sun,
   Workflow,
 } from "lucide-react";
@@ -39,6 +40,7 @@ export function CommandPalette({ modules }: { modules: ResolvedModule[] }) {
   const workflowsAvailable = modules.some(
     (m) => m.key === "workflows" && m.status === "available",
   );
+  const marketplaceAvailable = modules.some((m) => m.key === "mcp_marketplace" && m.status === "available");
   const setLastWorkspaceId = useUIStore((s) => s.setLastWorkspaceId);
   const { workspaceId, can } = useWorkspaceContext();
   const workspaces = useWorkspaces();
@@ -84,6 +86,14 @@ export function CommandPalette({ modules }: { modules: ResolvedModule[] }) {
                 }
               >
                 <Server /> Add MCP server
+              </CommandItem>
+            )}
+            {marketplaceAvailable && (
+              <CommandItem
+                value="browse mcp marketplace install server"
+                onSelect={() => run(() => router.push(`/w/${workspaceId}/mcp-marketplace`))}
+              >
+                <Store /> Browse MCP marketplace
               </CommandItem>
             )}
             {workflowsAvailable && (

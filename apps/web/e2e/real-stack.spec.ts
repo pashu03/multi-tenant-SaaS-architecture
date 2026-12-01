@@ -197,7 +197,7 @@ test("real stack: register → verify → MCP gateway → approvals → workspac
   await test.step("other workspace pages render real data", async () => {
     await sidebar(page, "Applications").click();
     await expect(page.getByRole("heading", { name: "Custom MCP server" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Connect via MCP" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Browse marketplace" }).first()).toBeVisible();
 
     await sidebar(page, "Team Workspace").click();
     await expect(page.getByRole("table").first()).toContainText(email);

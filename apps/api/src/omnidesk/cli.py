@@ -2,6 +2,8 @@
 
     python -m omnidesk.cli check-config      validate configuration and connectivity
     python -m omnidesk.cli rotate-secrets    re-wrap all credential data keys with the active key
+    python -m omnidesk.cli verify-marketplace          check every marketplace listing live
+    python -m omnidesk.cli make-admin you@example.com   grant platform-admin rights
     python -m omnidesk.cli send-test-email you@example.com
                                              send one email through the current EMAIL_MODE
 """
@@ -77,11 +79,51 @@ async def _send_test_email(to: str) -> int:
     return 0
 
 
+async def _verify_marketplace() -> int:
+    from omnidesk.marketplace.service import verify_all
+
+    services = build_services(get_settings())
+    try:
+        async with services.db.system_session() as session:
+            results = await verify_all(session, services.mcp.client)
+        for slug, status in results.items():
+            print(f"{status:14} {slug}")
+        return 0
+    finally:
+        await services.close()
+
+
+async def _make_admin(email: str) -> int:
+    from sqlalchemy import update
+
+    from omnidesk.models import User
+
+    services = build_services(get_settings())
+    try:
+        async with services.db.system_session() as session:
+            result = await session.execute(update(User).where(User.email == email.strip()).values(
+                is_platform_admin=True))
+        if not result.rowcount:
+            print(f"No account with the email {email}.")
+            return 1
+        print(f"{email} is now a platform administrator.")
+        return 0
+    finally:
+        await services.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="omnidesk")
-    parser.add_argument("command", choices=["check-config", "rotate-secrets", "send-test-email"])
-    parser.add_argument("to", nargs="?", help="recipient for send-test-email")
+    parser.add_argument("command", choices=["check-config", "rotate-secrets", "send-test-email", "verify-marketplace",
+                                                "make-admin"])
+    parser.add_argument("to", nargs="?", help="recipient for send-test-email / email for make-admin")
     args = parser.parse_args()
+    if args.command == "verify-marketplace":
+        return asyncio.run(_verify_marketplace())
+    if args.command == "make-admin":
+        if not args.to:
+            parser.error("make-admin needs an email address")
+        return asyncio.run(_make_admin(args.to))
     if args.command == "send-test-email":
         if not args.to:
             parser.error("send-test-email needs a recipient address")

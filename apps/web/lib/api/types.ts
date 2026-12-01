@@ -770,3 +770,67 @@ export interface WorkflowPatch {
   graph?: WorkflowGraph;
   enabled?: boolean;
 }
+
+// ---------------------------------------------------------------- MCP Marketplace (docs/MARKETPLACE.md)
+
+export type MarketplaceCategory = "developer" | "docs" | "search" | "data" | "productivity" | "business" | "other";
+export type MarketplaceAuthType = "none" | "bearer" | "api_key" | "oauth";
+export type MarketplaceVerificationStatus = "verified" | "auth_required" | "failed" | "unverified";
+
+export interface MarketplaceVerification {
+  status: MarketplaceVerificationStatus;
+  checked_at: ISODate | null;
+  protocol_version: string | null;
+  server_info: { name?: string; version?: string; [k: string]: unknown } | null;
+  tools: { name: string; description?: string | null }[];
+  error: string | null;
+}
+
+export interface MarketplaceListing {
+  id: string;
+  slug: string;
+  name: string;
+  publisher: string;
+  description: string;
+  category: MarketplaceCategory;
+  tags: string[];
+  url: string;
+  transport: McpTransport;
+  auth_type: MarketplaceAuthType;
+  auth_header_name: string | null;
+  auth_help: string | null;
+  docs_url: string | null;
+  source: "curated" | "admin";
+  published: boolean;
+  verification: MarketplaceVerification;
+  installable: boolean;
+  installed_server_id: string | null;
+}
+
+export interface MarketplaceInstallInput {
+  credential?: string;
+  name?: string;
+}
+
+export interface MarketplaceInstallResult {
+  server: McpServer;
+  discovery: DiscoveryResult | null;
+  discovery_error: { code: string; message: string } | null;
+}
+
+/** Body of POST /admin/marketplace (all fields optional on PATCH). */
+export interface MarketplaceListingInput {
+  slug: string;
+  name: string;
+  publisher: string;
+  description: string;
+  category: MarketplaceCategory;
+  tags?: string[];
+  url: string;
+  transport: McpTransport;
+  auth_type: MarketplaceAuthType;
+  auth_header_name?: string | null;
+  auth_help?: string | null;
+  docs_url?: string | null;
+  published?: boolean;
+}

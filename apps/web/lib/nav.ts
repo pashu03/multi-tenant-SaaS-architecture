@@ -81,9 +81,10 @@ export const MODULES: ModuleDef[] = [
     segment: "mcp-marketplace",
     icon: Store,
     group: "connect",
+    permission: "mcp.read",
     phase: 3,
-    implemented: false,
-    summary: "A curated directory of vetted, remote MCP servers you can add in a click.",
+    implemented: true,
+    summary: "A curated directory of verified, public MCP servers you can add in a click.",
     planned: [
       "Reviewed listings with publisher, transport and authentication details",
       "One-click registration into your workspace's MCP gateway",

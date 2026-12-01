@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Blocks, ExternalLink, Plug, Plus, Search, Server, Settings2, ShieldCheck, Unplug } from "lucide-react";
+import { ArrowRight, Blocks, ExternalLink, Plug, Plus, Search, Server, Settings2, ShieldCheck, Store, Unplug } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -99,11 +99,18 @@ export function ApplicationsPage() {
         title="Applications"
         description="Connect your own accounts. You sign in on each app's own website. OmniDesk never sees your passwords, and only you can use what you connect."
         actions={
-          <Button asChild variant="outline">
-            <Link href={`/w/${workspaceId}/mcp-servers`}>
-              <Server /> Custom MCP servers
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/w/${workspaceId}/mcp-marketplace`}>
+                <Store /> MCP Marketplace
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`/w/${workspaceId}/mcp-servers`}>
+                <Server /> Custom MCP servers
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -483,11 +490,16 @@ function IntegrationCard({ item, workspaceId }: { item: CatalogItem; workspaceId
       {item.status_note && <p className="mt-3 text-xs text-muted-foreground">{item.status_note}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         {viaMcp ? (
-          <Button size="sm" asChild>
-            <Link href={`/w/${workspaceId}/mcp-servers`}>
-              Connect via MCP <ArrowRight />
-            </Link>
-          </Button>
+          <>
+            <Button size="sm" asChild>
+              <Link href={`/w/${workspaceId}/mcp-marketplace`}>
+                Browse marketplace <ArrowRight />
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href={`/w/${workspaceId}/mcp-servers`}>Add your own</Link>
+            </Button>
+          </>
         ) : (
           <span className="text-xs text-muted-foreground">Not connectable natively yet</span>
         )}

@@ -16,6 +16,10 @@ import type {
   Invitation,
   InvitationPreview,
   InvitableRole,
+  MarketplaceInstallInput,
+  MarketplaceInstallResult,
+  MarketplaceListing,
+  MarketplaceListingInput,
   McpPrompt,
   McpResource,
   McpServer,
@@ -248,4 +252,26 @@ export const workflowsApi = {
     api<WorkflowRunDetail>(`${ws(wsId)}/workflow-runs/${enc(runId)}/steps/${enc(stepId)}/reject`, {
       method: "POST",
     }),
+};
+
+export const marketplaceApi = {
+  list: (wsId: string, params: { q?: string; category?: string } = {}) => {
+    const search = new URLSearchParams();
+    if (params.q) search.set("q", params.q);
+    if (params.category && params.category !== "all") search.set("category", params.category);
+    const qs = search.toString();
+    return api<MarketplaceListing[]>(`${ws(wsId)}/marketplace${qs ? `?${qs}` : ""}`);
+  },
+  install: (wsId: string, slug: string, body: MarketplaceInstallInput) =>
+    api<MarketplaceInstallResult>(`${ws(wsId)}/marketplace/${enc(slug)}/install`, { method: "POST", body }),
+};
+
+/** Platform administrators only (users.is_platform_admin). */
+export const marketplaceAdminApi = {
+  list: () => api<MarketplaceListing[]>("/admin/marketplace"),
+  create: (body: MarketplaceListingInput) => api<MarketplaceListing>("/admin/marketplace", { method: "POST", body }),
+  update: (id: string, body: Partial<MarketplaceListingInput>) =>
+    api<MarketplaceListing>(`/admin/marketplace/${enc(id)}`, { method: "PATCH", body }),
+  remove: (id: string) => api<void>(`/admin/marketplace/${enc(id)}`, { method: "DELETE" }),
+  verify: (id: string) => api<MarketplaceListing>(`/admin/marketplace/${enc(id)}/verify`, { method: "POST" }),
 };

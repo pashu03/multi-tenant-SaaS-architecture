@@ -106,6 +106,19 @@ Visual automations that run in the background as their owner. Design and API: [W
 | UI | React Flow editor, run view with live progress | see `apps/web` |
 | Not yet | App-event triggers (e.g. "new Gmail message"), loop steps | ⬜ planned |
 
+## MCP Marketplace ✅
+
+A catalogue of real public remote MCP servers, installable into a workspace in one click as an ordinary
+Custom MCP Server. Design and API: [MARKETPLACE.md](MARKETPLACE.md).
+
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Catalogue | 15 curated listings; each verified live through OmniDesk's own gateway on 2026-12-01: 9 verified with their real tool lists (DeepWiki, Context7, Microsoft Learn, AWS Knowledge, Cloudflare Docs, Hugging Face, GitMCP, Exa Search, Astro Docs), GitHub and Stripe live but needing a token, Linear/Notion/Sentry/Atlassian needing OAuth (listed, not installable) | ✅ `omnidesk.cli verify-marketplace` |
+| Verification | Status per listing (`verified`, `auth_required`, `failed`, `unverified`) with time, protocol, server version and tool list; changing a listing's URL/auth resets it | ✅ `test_marketplace.py` |
+| Install | Creates the server with the same validation, plan limit and encrypted credential handling as manual registration, then discovers tools (all disabled); duplicate install blocked; OAuth/failed listings refused | ✅ |
+| Admin | Platform admins create, edit, publish/unpublish, delete and re-verify listings; everyone else gets 403 | ✅ |
+| Not yet | MCP OAuth 2.1 (needed for Linear, Notion, Sentry, Atlassian); scheduled re-verification | ⬜ |
+
 ## Phase 6 — Knowledge and productivity ⬜
 
 Document ingestion (PDF, DOCX, CSV/XLSX, Markdown) with malware scanning. Chunking and pgvector

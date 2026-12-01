@@ -50,6 +50,11 @@ const MESSAGES: Record<string, string> = {
   tool_error: "The tool reported an error.",
   protocol_error: "The MCP server responded with something that doesn't follow the protocol.",
   concurrency_limited: "Too many tool executions are running in this workspace. Try again shortly.",
+  // MCP Marketplace
+  listing_not_found: "This marketplace listing no longer exists.",
+  not_installable: "This server can't be installed yet.",
+  credential_required: "This server needs a token. Paste it to install.",
+  already_installed: "This server is already installed in this workspace.",
 };
 
 export function messageForCode(code: string | null | undefined, fallback?: string): string {
@@ -70,6 +75,7 @@ const CONTEXTUAL_CODES = new Set([
   "workflow_invalid",
   "workflow_disabled",
   "not_active",
+  "not_installable",
 ]);
 
 /** Best message for any thrown value: prefers the code mapping, then the API detail. */

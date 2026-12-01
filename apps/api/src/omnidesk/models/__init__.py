@@ -6,6 +6,7 @@ from omnidesk.models.audit import AuditLog
 from omnidesk.models.billing import Plan, Subscription
 from omnidesk.models.connections import AppConnection
 from omnidesk.models.identity import EmailToken, OAuthAccount, User, UserSession
+from omnidesk.models.marketplace import MarketplaceListing
 from omnidesk.models.mcp import McpExecution, McpServer, McpTool
 from omnidesk.models.secrets import Secret
 from omnidesk.models.tenancy import Invitation, Workspace, WorkspaceMember
@@ -19,6 +20,7 @@ __all__ = [
     "AuditLog",
     "EmailToken",
     "Invitation",
+    "MarketplaceListing",
     "McpExecution",
     "McpServer",
     "McpTool",

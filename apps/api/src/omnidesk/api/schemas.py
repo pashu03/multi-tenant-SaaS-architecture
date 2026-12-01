@@ -739,3 +739,92 @@ class WebhookAcceptedOut(Model):
     run_id: uuid.UUID
     status: str
     duplicate: bool
+
+
+# ---- MCP Marketplace -------------------------------------------------------------------
+MarketplaceCategory = Literal["developer", "docs", "search", "data", "productivity", "business", "other"]
+
+
+class MarketplaceToolOut(Model):
+    name: str
+    description: str
+
+
+class MarketplaceVerificationOut(Model):
+    status: Literal["verified", "auth_required", "failed", "unverified"]
+    checked_at: datetime | None
+    protocol_version: str | None
+    server_info: dict[str, Any] | None
+    tools: list[MarketplaceToolOut]
+    error: str | None
+
+
+class MarketplaceListingOut(Model):
+    id: uuid.UUID
+    slug: str
+    name: str
+    publisher: str
+    description: str
+    category: MarketplaceCategory
+    tags: list[str]
+    url: str
+    transport: Literal["streamable_http", "sse"]
+    auth_type: Literal["none", "bearer", "api_key", "oauth"]
+    auth_header_name: str | None
+    auth_help: str | None
+    docs_url: str | None
+    source: Literal["curated", "admin"]
+    published: bool
+    verification: MarketplaceVerificationOut
+    installable: bool
+    installed_server_id: uuid.UUID | None = None
+
+
+_Slug = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=2, max_length=60,
+                                         pattern=r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")]
+_Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2048)]
+
+
+class MarketplaceListingIn(Model):
+    slug: _Slug
+    name: Name
+    publisher: Name
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    category: MarketplaceCategory = "other"
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]] = Field(
+        default_factory=list, max_length=10)
+    url: _Url
+    transport: Literal["streamable_http", "sse"] = "streamable_http"
+    auth_type: Literal["none", "bearer", "api_key", "oauth"] = "none"
+    auth_header_name: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
+    auth_help: Annotated[str, StringConstraints(max_length=1000)] | None = None
+    docs_url: _Url | None = None
+    published: bool = True
+
+
+class MarketplaceListingUpdateIn(Model):
+    slug: _Slug | None = None
+    name: Name | None = None
+    publisher: Name | None = None
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)] | None = None
+    category: MarketplaceCategory | None = None
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]] | None = Field(
+        default=None, max_length=10)
+    url: _Url | None = None
+    transport: Literal["streamable_http", "sse"] | None = None
+    auth_type: Literal["none", "bearer", "api_key", "oauth"] | None = None
+    auth_header_name: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
+    auth_help: Annotated[str, StringConstraints(max_length=1000)] | None = None
+    docs_url: _Url | None = None
+    published: bool | None = None
+
+
+class MarketplaceInstallIn(Model):
+    credential: Annotated[str, StringConstraints(min_length=1, max_length=4096)] | None = None
+    name: Name | None = None
+
+
+class MarketplaceInstallOut(Model):
+    server: McpServerOut
+    discovery: DiscoveryResultOut | None
+    discovery_error: GatewayErrorOut | None

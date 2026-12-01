@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Server, ShieldCheck } from "lucide-react";
+import { Plus, Server, ShieldCheck, Store } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/states";
 import { Pill, ServerStatusPill } from "@/components/common/status";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatLimit } from "@/lib/plans";
 import { useMcpServers } from "@/lib/queries";
@@ -59,7 +60,20 @@ export function ServersPage() {
           icon={Server}
           title="No MCP servers yet"
           description="Add a remote MCP server (Streamable HTTP or SSE). You'll be able to test the connection, discover its tools and decide which ones can run."
-          action={can("mcp.manage") ? addButton : <p className="text-sm text-muted-foreground">Ask an owner or admin to add one.</p>}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild variant="outline">
+                <Link href={`/w/${workspaceId}/mcp-marketplace`}>
+                  <Store /> Browse the marketplace
+                </Link>
+              </Button>
+              {can("mcp.manage") ? (
+                addButton
+              ) : (
+                <p className="w-full text-sm text-muted-foreground">Ask an owner or admin to add one.</p>
+              )}
+            </div>
+          }
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border">
