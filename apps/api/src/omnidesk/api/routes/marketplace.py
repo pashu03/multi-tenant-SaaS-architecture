@@ -17,9 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from omnidesk.api import schemas as s
-from omnidesk.api.deps import AuthContext, MetaDep, ServicesDep, SessionDep, VerifiedAuthDep, WorkspaceContext, require
+from omnidesk.api.deps import MetaDep, PlatformAdminDep, ServicesDep, SessionDep, WorkspaceContext, require
 from omnidesk.api.routes import mcp as mcp_routes
-from omnidesk.core.errors import AppError, Conflict, Forbidden, NotFound, Unprocessable
+from omnidesk.core.errors import AppError, Conflict, NotFound, Unprocessable
 from omnidesk.core.net import EgressDenied, validate_header_name
 from omnidesk.marketplace.service import verify_listing
 from omnidesk.models import MarketplaceListing, McpServer
@@ -33,13 +33,7 @@ Manage = Annotated[WorkspaceContext, Depends(require("mcp.manage"))]
 STATUS_ORDER = {"verified": 0, "auth_required": 1, "unverified": 2, "failed": 3}
 
 
-async def platform_admin(auth: VerifiedAuthDep) -> AuthContext:
-    if not auth.user.is_platform_admin:
-        raise Forbidden("Only platform administrators can manage the marketplace.", code="forbidden")
-    return auth
-
-
-Admin = Annotated[AuthContext, Depends(platform_admin)]
+Admin = PlatformAdminDep
 
 
 def _installable(listing: MarketplaceListing) -> bool:

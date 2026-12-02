@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
@@ -55,6 +56,7 @@ def settings() -> Settings:
         redis_url=None,
         smtp_host=None,
         email_mode="mock",  # tests never send real email, whatever .env says
+        storage_dir=tempfile.mkdtemp(prefix="omnidesk-test-storage-"),
         jwt_secret="test-secret-" + "x" * 40,
         secret_encryption_keys="k1:" + "A" * 43 + "=",
         app_base_url="http://localhost:3000",
@@ -98,7 +100,10 @@ def migrated(settings: Settings) -> None:
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API_DIR, env=env, check=True)
 
 
-TABLES_TO_TRUNCATE = ("workflow_run_steps", "workflow_runs", "workflow_versions", "workflows",
+TABLES_TO_TRUNCATE = ("billing_events", "support_access_grants", "workspace_domains", "sso_connections",
+                      "notifications", "tasks", "calendar_events", "memories", "member_preferences",
+                      "ai_usage_events", "search_history", "knowledge_chunks", "knowledge_documents",
+                      "workflow_run_steps", "workflow_runs", "workflow_versions", "workflows",
                       "assistant_messages", "assistant_conversations", "mcp_executions", "mcp_tools",
                       "app_connections", "mcp_servers", "secrets", "subscriptions", "invitations", "audit_logs",
                       "workspace_members", "workspaces", "oauth_accounts", "email_tokens", "user_sessions",

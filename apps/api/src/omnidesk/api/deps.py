@@ -135,6 +135,15 @@ async def get_verified_auth(auth: AuthDep, services: ServicesDep) -> AuthContext
 VerifiedAuthDep = Annotated[AuthContext, Depends(get_verified_auth)]
 
 
+async def get_platform_admin(auth: VerifiedAuthDep) -> AuthContext:
+    if not auth.user.is_platform_admin:
+        raise Forbidden("Only platform administrators can do this.", code="forbidden")
+    return auth
+
+
+PlatformAdminDep = Annotated[AuthContext, Depends(get_platform_admin)]
+
+
 @dataclass(frozen=True)
 class WorkspaceContext:
     auth: AuthContext

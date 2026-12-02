@@ -18,6 +18,7 @@ COPY --from=build /opt/venv /opt/venv
 COPY --from=build /app/src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
+RUN mkdir -p /app/data/storage && chown -R app:app /app/data
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "--factory", "omnidesk.main:app_factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

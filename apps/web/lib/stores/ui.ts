@@ -130,11 +130,17 @@ interface UIEvents {
   createWorkflowOpen: boolean;
   createWorkspaceOpen: boolean;
   mobileNavOpen: boolean;
+  notificationsOpen: boolean;
+  createTaskOpen: boolean;
+  findSlotOpen: boolean;
   setCommandOpen: (open: boolean) => void;
   setCreateServerOpen: (open: boolean) => void;
   setCreateWorkflowOpen: (open: boolean) => void;
   setCreateWorkspaceOpen: (open: boolean) => void;
   setMobileNavOpen: (open: boolean) => void;
+  setNotificationsOpen: (open: boolean) => void;
+  setCreateTaskOpen: (open: boolean) => void;
+  setFindSlotOpen: (open: boolean) => void;
 }
 
 export const useUIEvents = create<UIEvents>()((set) => ({
@@ -143,9 +149,15 @@ export const useUIEvents = create<UIEvents>()((set) => ({
   createWorkflowOpen: false,
   createWorkspaceOpen: false,
   mobileNavOpen: false,
+  notificationsOpen: false,
+  createTaskOpen: false,
+  findSlotOpen: false,
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   setCreateServerOpen: (createServerOpen) => set({ createServerOpen }),
   setCreateWorkflowOpen: (createWorkflowOpen) => set({ createWorkflowOpen }),
   setCreateWorkspaceOpen: (createWorkspaceOpen) => set({ createWorkspaceOpen }),
   setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
+  setNotificationsOpen: (notificationsOpen) => set({ notificationsOpen }),
+  setCreateTaskOpen: (createTaskOpen) => set({ createTaskOpen }),
+  setFindSlotOpen: (findSlotOpen) => set({ findSlotOpen }),
 }));

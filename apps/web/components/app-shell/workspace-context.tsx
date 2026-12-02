@@ -37,6 +37,7 @@ export const PERMISSION_REASONS: Record<Permission, string> = {
   "integrations.manage": "Only owners and admins can remove apps other people connected.",
   "agents.create": "Viewers can't create agents. Ask an admin for the member role.",
   "workflows.create": "Viewers can't create or run workflows. Ask an admin for the member role.",
+  "knowledge.create": "Viewers can't add documents. Ask an admin for the member role.",
   "mcp.read": "You need access to this workspace.",
   "mcp.manage": "Only owners and admins can manage MCP servers and tools.",
   "mcp.execute": "Viewers can't run tools. Ask an admin for the member role.",

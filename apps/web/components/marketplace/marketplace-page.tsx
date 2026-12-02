@@ -2,6 +2,7 @@
 
 import { ArrowRight, Download, ExternalLink, Search, Server, ShieldCheck, Store } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
 import { AppIcon } from "@/components/applications/app-icon";
@@ -34,6 +35,8 @@ const CATEGORIES: (MarketplaceCategory | "all")[] = [
 export function MarketplacePage() {
   const me = useMe();
   const isAdmin = me.data?.is_platform_admin === true;
+  // `?tab=manage` deep-links administrators (e.g. from the Admin panel) to listing management.
+  const initialTab = useSearchParams().get("tab") === "manage" ? "manage" : "browse";
   return (
     <div className="space-y-6">
       <PageHeader
@@ -42,7 +45,7 @@ export function MarketplacePage() {
         actions={<ServersLink />}
       />
       {isAdmin ? (
-        <Tabs defaultValue="browse" className="space-y-4">
+        <Tabs defaultValue={initialTab} className="space-y-4">
           <TabsList>
             <TabsTrigger value="browse">Browse</TabsTrigger>
             <TabsTrigger value="manage">Manage listings</TabsTrigger>

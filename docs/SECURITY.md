@@ -48,15 +48,45 @@ implements it and the test that verifies it.
 
 ## Platform administrators
 
-`is_platform_admin` grants no tenant data access. The future admin panel (Phase 7) sees aggregate
-metrics only. Any support access to a tenant will require a time-boxed, audited grant approved by
-a workspace owner.
+`is_platform_admin` grants no tenant data access. The Super Admin panel shows aggregate metrics and
+workspace/user metadata only. A workspace's diagnostics (integration health and error codes, never
+content) need a support-access grant that a workspace **owner** approved; it expires on its own (1–72 h),
+can be revoked, and every request, decision and view is in that workspace's audit log. See [ADMIN.md](ADMIN.md).
+
+## Phase 7–8 hardening
+
+* **Billing:** Stripe webhooks are authenticated by HMAC-SHA256 with a 5-minute tolerance and processed
+  once per event id. Plans change only from verified Stripe data or an audited admin assignment. Card
+  data never touches OmniDesk (hosted Checkout and Portal).
+* **Enterprise SSO:**
+  * DNS-verified domains, and each domain belongs to one workspace, so an identity provider can't
+    take over accounts on domains it doesn't control.
+  * OIDC with PKCE and ID-token validation (JWKS signature, issuer, audience, expiry, nonce). The
+    asserted email must be on a verified domain.
+  * Provider URLs go through the SSRF egress policy, and the client secret is stored with envelope
+    encryption.
+  * Enforcement keeps owners as break-glass.
+* **Suspension:** suspending an account revokes every session at once.
+* **API headers:** CSP `default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy,
+  Permissions-Policy, COOP and CORP; HSTS when cookies are secure.
+* **Request IDs:** a client-supplied `X-Request-ID` is accepted only if it is 8–64 safe characters.
+  Anything else is replaced, so ids can't be used to inject into logs.
+* **`/metrics`:** requires a bearer token in production.
+* **Retention:** a purge job minimises old tool arguments/results and removes expired sessions,
+  tokens, invitations and old notifications ([OPERATIONS.md](OPERATIONS.md#data-retention)).
+* **Dependencies (2026-12-01):** `pip-audit` found no known vulnerabilities. `npm audit` flagged a
+  critical `cross-spawn` advisory, fixed by upgrading to 7.1.2; it now reports 0.
 
 ## Known gaps (tracked in the roadmap)
 
 * MCP OAuth 2.1 authorization (protected-resource metadata, dynamic client registration) is not yet
   implemented; servers needing OAuth can't be connected yet.
 * Login and refresh rate limits use the in-memory limiter when `REDIS_URL` is unset (dev only).
-* Malware scanning for uploads arrives with the knowledge base (Phase 6).
+* Malware scanning for uploads (ClamAV) is not implemented; uploads are type-checked by content, size-
+  and zip-bomb-limited, and never executed.
+* No third-party penetration test has been performed yet. Before a public launch, commission one (OWASP
+  ASVS Level 2 scope: auth/session, multi-tenancy/RLS, MCP gateway SSRF and tool policy, SSO, billing
+  webhooks, file uploads) and fix findings before going live.
+* SAML and SCIM are not supported (OIDC SSO only).
 * The live Google/GitHub OAuth exchange is untested without real client credentials; the
   state, PKCE and redirect handling is unit-level only.

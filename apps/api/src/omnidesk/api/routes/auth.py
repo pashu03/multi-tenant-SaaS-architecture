@@ -154,6 +154,8 @@ async def login(body: s.LoginIn, response: Response, services: ServicesDep, sess
         raise Unauthorized("Incorrect email or password.", code="invalid_credentials")
     if services.settings.auth_require_email_verification and user.email_verified_at is None:
         raise Forbidden("Verify your email address before signing in.", code="email_not_verified")
+    if await services.sso.enforced_for(user.email, user.id):
+        raise Forbidden("Your organization requires signing in with single sign-on.", code="sso_required")
     if user.password_hash and password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
     await set_rls_context(session, user_id=user.id)
@@ -308,6 +310,8 @@ async def oauth_callback(provider: str, request: Request, services: ServicesDep,
                                  email=identity.email))
     if user is None or not user.is_active:
         return fail("account_disabled")
+    if await services.sso.enforced_for(user.email, user.id):
+        return fail("sso_required")
     await set_rls_context(session, user_id=user.id)
     issued = await auth_service.create_session(session, services.settings, user, meta)
     await audit.record(session, "user.login", actor_user_id=user.id, target_type="session",

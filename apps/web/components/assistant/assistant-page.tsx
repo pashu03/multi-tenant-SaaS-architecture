@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Blocks, MessageSquarePlus, PanelLeft, Sparkles, Square, Trash2, Wrench } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
@@ -53,7 +54,12 @@ export function AssistantPage() {
   const conversations = useConversations(workspaceId);
   // `id` undefined = nothing picked yet (show the most recent); null = a new, unsaved chat.
   // `key` changes only when the person switches chats, so creating a chat mid-stream keeps the view.
-  const [selection, setSelection] = useState<{ id: string | null | undefined; key: number }>({ id: undefined, key: 0 });
+  // `?c=<id>` (e.g. from Universal Search) opens that conversation directly.
+  const requested = useSearchParams().get("c");
+  const [selection, setSelection] = useState<{ id: string | null | undefined; key: number }>({
+    id: requested ?? undefined,
+    key: 0,
+  });
   const [mobileList, setMobileList] = useState(false);
   const activeId = selection.id === undefined ? (conversations.data?.[0]?.id ?? null) : selection.id;
   const pick = (id: string | null) => {

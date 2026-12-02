@@ -212,6 +212,74 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   URL.revokeObjectURL(href);
 }
 
+function xhrError(xhr: XMLHttpRequest): ApiError {
+  let problem: ProblemDetails = {};
+  try {
+    problem = JSON.parse(xhr.responseText || "{}") as ProblemDetails;
+  } catch {
+    problem = {};
+  }
+  const status = xhr.status;
+  const fallbackCode =
+    status === 0 ? "network_error" : status === 413 ? "file_too_large" : status === 415 ? "unsupported_file" : "request_failed";
+  return new ApiError({
+    status,
+    code: problem.code ?? fallbackCode,
+    detail: problem.detail ?? (status === 0 ? "Can't reach the OmniDesk API. Check your connection or try again shortly." : undefined),
+    title: problem.title,
+    errors: Array.isArray(problem.errors) ? problem.errors : [],
+  });
+}
+
+function sendForm<T>(url: string, form: FormData, onProgress?: (fraction: number) => void, signal?: AbortSignal) {
+  return new Promise<{ status: number; result?: T; error?: ApiError }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
+    const csrf = readCookie(CSRF_COOKIE);
+    if (csrf) xhr.setRequestHeader(CSRF_HEADER, csrf);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let result: T | undefined;
+        try {
+          result = xhr.responseText ? (JSON.parse(xhr.responseText) as T) : undefined;
+        } catch {
+          result = undefined;
+        }
+        resolve({ status: xhr.status, result });
+      } else {
+        resolve({ status: xhr.status, error: xhrError(xhr) });
+      }
+    };
+    xhr.onerror = () => resolve({ status: 0, error: xhrError(xhr) });
+    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(form);
+  });
+}
+
+/**
+ * multipart/form-data upload with progress (fetch can't report upload progress).
+ * Sends the CSRF header and refreshes the session once on a 401, like `api()`.
+ */
+export async function uploadForm<T>(
+  path: string,
+  buildForm: () => FormData,
+  options: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<T> {
+  const url = buildUrl(path);
+  let outcome = await sendForm<T>(url, buildForm(), options.onProgress, options.signal);
+  if (outcome.status === 401 && (await refreshSession())) {
+    outcome = await sendForm<T>(url, buildForm(), options.onProgress, options.signal);
+  }
+  if (outcome.error) throw outcome.error;
+  return outcome.result as T;
+}
+
 /** Map 422 field errors (`loc: ["body", "auth", "token"]`) to dotted form paths ("auth.token"). */
 export function fieldErrorMap(error: ApiError): Record<string, string> {
   const map: Record<string, string> = {};

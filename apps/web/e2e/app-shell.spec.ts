@@ -13,8 +13,12 @@ test.describe("workspace app (mocked API contract)", () => {
     // App widgets link to real connections instead of showing sample data.
     await expect(page.getByRole("region", { name: "Important email" })).toContainText("Not connected");
     await expect(page.getByText("Connect your apps")).toBeVisible();
-    // Planned modules are labelled in the nav.
-    await expect(page.getByRole("link", { name: /Universal Search/ })).toContainText("Soon");
+    // Every module now ships a real page: nothing in the nav is labelled "Soon".
+    const nav = page.getByRole("navigation", { name: "Workspace" });
+    await expect(nav.getByRole("link", { name: /Analytics/ })).not.toContainText("Soon");
+    await expect(nav.getByRole("link", { name: /Tasks/ })).not.toContainText("Soon");
+    await expect(nav.getByRole("link", { name: /Calendar/ })).not.toContainText("Soon");
+    await expect(page.getByRole("link", { name: /Universal Search/ })).not.toContainText("Soon");
     await expect(page.getByRole("link", { name: /Workflow Automation/ })).not.toContainText("Soon");
     await expect(page.getByRole("link", { name: /AI Assistant/ })).not.toContainText("Soon");
     expect(consoleErrors, consoleErrors.join(" | ")).toEqual([]);
@@ -97,9 +101,9 @@ test.describe("workspace app (mocked API contract)", () => {
     await expect(dialog.getByText(/This URL isn't allowed/)).toBeVisible();
   });
 
-  test("planned module pages explain the roadmap instead of faking data", async ({ page }) => {
+  test("unknown module segments are a 404, not a fake page", async ({ page }) => {
     await mockApi(page);
-    await page.goto(`/w/${WS_ID}/search`);
-    await expect(page.getByText("Planned · Phase 6")).toBeVisible();
+    await page.goto(`/w/${WS_ID}/not-a-module`);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   });
 });

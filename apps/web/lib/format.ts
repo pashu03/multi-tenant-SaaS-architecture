@@ -49,7 +49,8 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
 }
 
-export function formatPrice(cents: number, currency: string): string {
+export function formatPrice(cents: number | null, currency: string): string {
+  if (cents === null || cents === undefined) return "Custom";
   try {
     return new Intl.NumberFormat("en", {
       style: "currency",

@@ -54,6 +54,7 @@ from omnidesk.core.security import utcnow
 from omnidesk.mcp.service import McpService, record_execution_audit
 from omnidesk.models import McpExecution, User, Workflow, WorkflowRun, WorkflowRunStep, WorkspaceMember
 from omnidesk.services import entitlements
+from omnidesk.services.notifications import Notifier
 from omnidesk.services.secrets import DatabaseSecretStore
 from omnidesk.tenancy import permissions_for
 from omnidesk.workflows.graph import Graph, Node, parse_graph, trigger_config
@@ -137,6 +138,14 @@ class WorkflowService:
         self.email = email
         self.wake = asyncio.Event()
         self.http_transport: httpx2.AsyncBaseTransport | None = None  # tests may inject a transport
+        self.notifier: Notifier | None = None  # set by build_services
+
+    async def _notify(self, session: AsyncSession, run: WorkflowRun, kind: str, title: str, body: str) -> None:
+        if self.notifier is not None:
+            await self.notifier.notify(session, workspace_id=run.workspace_id, user_id=run.owner_id, kind=kind,
+                                       title=title, body=body,
+                                       link=f"/w/{run.workspace_id}/workflows/{run.workflow_id}/runs/{run.id}",
+                                       dedupe_key=f"{kind}:{run.id}:{body[:60]}")
 
     # ------------------------------------------------------------------ starting runs
     @staticmethod
@@ -481,6 +490,9 @@ class WorkflowService:
             if result.output is not None:
                 step.output = _bounded(result.output)
             self._wait(run, result.resume_at)
+            if result.waiting_for == "approval":
+                await self._notify(session, run, "workflow_waiting", "A workflow is waiting for your approval",
+                                   str((result.output or {}).get("message") or node.label or node.id)[:500])
             await session.commit()
             return False
         code, message = result.error or ("step_failed", "The step failed.")
@@ -497,6 +509,8 @@ class WorkflowService:
         step.status, step.finished_at, step.waiting_for, step.resume_at = "failed", utcnow(), None, None
         step.error_code, step.error_message = code[:40], message[:2000]
         self._finish(run, "failed", (code, message), node.id)
+        await self._notify(session, run, "workflow_failed", "A workflow run failed",
+                           f"Step {node.label or node.id}: {message}"[:500])
         await session.commit()
         return False
 

@@ -22,9 +22,10 @@ router = APIRouter(tags=["platform"])
 MODULES: tuple[tuple[str, str, int | None], ...] = (
     ("overview", "available", None), ("assistant", "available", None), ("applications", "available", None),
     ("mcp_marketplace", "available", None), ("mcp_servers", "available", None), ("agents", "available", None),
-    ("workflows", "available", None), ("search", "planned", 6), ("tasks", "planned", 6), ("calendar", "planned", 6),
-    ("knowledge", "planned", 6), ("activity", "available", None), ("executions", "available", None),
-    ("analytics", "planned", 7), ("team", "available", None), ("settings", "available", None),
+    ("workflows", "available", None), ("search", "available", None), ("tasks", "available", None),
+    ("calendar", "available", None),
+    ("knowledge", "available", None), ("activity", "available", None), ("executions", "available", None),
+    ("analytics", "available", None), ("team", "available", None), ("settings", "available", None),
     ("billing", "available", None), ("help", "available", None),
 )
 

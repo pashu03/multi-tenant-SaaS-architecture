@@ -1,6 +1,6 @@
 "use client";
 
-import { LifeBuoy, LogOut, Settings, SunMoon } from "lucide-react";
+import { LifeBuoy, LogOut, Settings, ShieldCheck, SunMoon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { THEME_OPTIONS, useHydrated } from "@/components/common/theme-toggle";
@@ -68,6 +68,13 @@ export function UserMenu({ user, collapsed = false }: { user: User; collapsed?: 
             <Settings /> Settings
           </Link>
         </DropdownMenuItem>
+        {user.is_platform_admin && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin">
+              <ShieldCheck /> Admin panel
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <SunMoon /> Theme

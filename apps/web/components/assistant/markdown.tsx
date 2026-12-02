@@ -40,10 +40,10 @@ const components: Components = {
   td: ({ children }) => <td className="border-b px-2 py-1 align-top">{children}</td>,
 };
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, overrides }: { text: string; overrides?: Components }) {
   return (
     <div className="text-sm break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={overrides ? { ...components, ...overrides } : components}>
         {text}
       </ReactMarkdown>
     </div>

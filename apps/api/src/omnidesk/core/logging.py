@@ -19,6 +19,12 @@ def _redact(_: Any, __: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     return event_dict
 
 
+def _trace_ids(logger: Any, method: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+    from omnidesk.core.observability import add_trace_ids
+
+    return add_trace_ids(logger, method, event_dict)
+
+
 def configure_logging(level: str = "INFO", json: bool = True) -> None:
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level.upper())
     for noisy in ("httpx", "httpx2", "httpcore", "httpcore2", "mcp"):
@@ -30,6 +36,7 @@ def configure_logging(level: str = "INFO", json: bool = True) -> None:
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             _redact,
+            _trace_ids,
             structlog.processors.format_exc_info,
             renderer,
         ],

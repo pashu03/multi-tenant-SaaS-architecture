@@ -67,6 +67,10 @@ is sent.
 
 ## Backups and restore
 
+Recommended: `python scripts/backup.py --keep 14` nightly (database + uploaded files + verifiable
+manifest) and `python scripts/restore_drill.py` monthly. See [OPERATIONS.md](OPERATIONS.md#backups-and-restore-drills).
+The underlying commands, for a manual restore:
+
 ```bash
 # Nightly logical backup (keep 14 days); run from cron on the host
 docker compose exec -T postgres pg_dump -U omnidesk -Fc omnidesk > backups/omnidesk-$(date +%F).dump

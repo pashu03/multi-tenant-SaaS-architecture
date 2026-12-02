@@ -119,19 +119,58 @@ Custom MCP Server. Design and API: [MARKETPLACE.md](MARKETPLACE.md).
 | Admin | Platform admins create, edit, publish/unpublish, delete and re-verify listings; everyone else gets 403 | ✅ |
 | Not yet | MCP OAuth 2.1 (needed for Linear, Notion, Sentry, Atlassian); scheduled re-verification | ⬜ |
 
-## Phase 6 — Knowledge and productivity ⬜
+## Phase 6 — Knowledge and productivity ✅
 
-Document ingestion (PDF, DOCX, CSV/XLSX, Markdown) with malware scanning. Chunking and pgvector
-embeddings. RAG with source attribution under document-level permissions. Memory management
-(view, edit, export, delete). Tasks, calendar views, notification centre.
+### Knowledge Base & Universal Search ✅
 
-## Phase 7 — Commercial SaaS ⬜
+Design and API: [KNOWLEDGE.md](KNOWLEDGE.md).
 
-Stripe Checkout and customer portal, verified webhooks, usage metering, upgrades/downgrades.
-Organizations and enterprise SSO (OIDC/SAML via Keycloak or similar). Super Admin panel
-(aggregate metrics only, audited support access). Analytics.
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Intake | PDF, Word, Excel, CSV, Markdown, text, web pages (SSRF-guarded) and pasted text; type checked by content; size and zip-bomb limits; durable background processing (lease + retry) | ✅ `test_knowledge.py` |
+| Extraction | Passages keep their location (page, sheet + rows, section, table); scripts/macros never executed; scanned PDFs without text fail clearly | ✅ |
+| Search | Hybrid: PostgreSQL full-text (all words, then any word) + pgvector meaning search (Gemini `gemini-embedding-001`, 768 dims; relevance cutoff 0.6 calibrated on real embeddings), merged with Reciprocal Rank Fusion | ✅ |
+| Ask | Answers only from passages the caller may see, with `[n]` citations; honest "not found" without an AI call; counts one AI credit | ✅ |
+| Privacy | Private/workspace visibility enforced in every query; per-document AI switch (no embeddings, never sent to AI); delete removes file, text and vectors; plan limits | ✅ |
+| Universal search | Documents, conversations, agents, workflows, tools, plus live Gmail/Drive search through read-only actions (logged as `source: search`); search history | ✅ |
+| Not yet | Malware scanning (ClamAV), OCR for scanned PDFs, S3 storage backend, Google Drive as a synced source, assistant tool for knowledge search | ⬜ |
 
-## Phase 8 — Production readiness ⬜
+### AI memory, tasks, calendar & notifications ✅
 
-OpenTelemetry tracing, Prometheus metrics and Grafana dashboards, load tests, Playwright E2E in
-CI, backup/restore drills, retention purge jobs, penetration test.
+Design and API: [PRODUCTIVITY.md](PRODUCTIVITY.md).
+
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| AI memory | Per-person memories added to assistant/agent instructions (bounded); secrets refused (passwords, keys, tokens, card numbers with Luhn check); global switch, export, delete all; AI suggestions from a conversation (1 credit) | ✅ `test_productivity.py`, real Gemini |
+| Tasks | Board + list, private/workspace visibility, assignees (notified), priorities, due dates with overdue, reminders by in-app + email from the background runner (once per reminder), AI task extraction from text | ✅ |
+| Calendar | OmniDesk events + Google Calendar (through the connected app's read action), conflicts, free-slot finder in the person's time zone, creating Google events through the approval policy | ✅ |
+| Notifications | Inbox with unread count, per-type in-app/email preferences, emails sent in the background; approval requests, workflow failures, task reminders/assignments, integration alerts (deduplicated daily), knowledge failures, billing, support access | ✅ |
+
+## Phase 7 — Commercial SaaS ✅
+
+Design and API: [BILLING.md](BILLING.md), [ADMIN.md](ADMIN.md).
+
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Billing | Stripe Checkout + Customer Portal, plan switch with proration, cancel at period end / resume, invoices; HMAC-verified idempotent webhooks; `incomplete` never grants a plan, `past_due` keeps access, ended → Free; usage metering for every plan limit; `stripe-sync` creates prices | ✅ `test_billing.py` (Stripe API simulated in tests; needs your Stripe test keys for a live run) |
+| Super Admin | Aggregate platform metrics (users, workspaces, plans, MRR, usage, 24 h health, system config), workspace and user directories (metadata only), audited plan assignment, suspension that signs people out everywhere, admin audit trail | ✅ `test_admin.py`, real stack |
+| Support access | Admin requests with reason and duration → owner approves/denies/revokes → time-limited read-only diagnostics (errors and health only, no content); every step audited and visible to the owner | ✅ |
+| Analytics | Per-workspace daily series in the viewer's time zone, top tools/workflows, sources, members | ✅ |
+| Enterprise SSO | OIDC with PKCE + ID-token validation (JWKS, issuer, audience, nonce), DNS TXT domain verification (one workspace per domain), just-in-time accounts and membership, optional enforcement with owner break-glass | ✅ `test_sso.py` (identity provider simulated in tests) |
+| Not yet | SAML, SCIM provisioning, metered (usage-based) Stripe prices, tax/VAT settings | ⬜ |
+
+## Phase 8 — Production readiness ✅
+
+Details: [OPERATIONS.md](OPERATIONS.md), [SECURITY.md](SECURITY.md).
+
+| Area | Acceptance criteria | Status |
+|---|---|---|
+| Metrics | Prometheus `/metrics` (route-template labels, background jobs, queues, MCP health), token-protected in production; alert rules | ✅ `test_observability.py`, live Prometheus scrape |
+| Tracing | OpenTelemetry (FastAPI, SQL, httpx) over OTLP, trace ids in logs | ✅ verified in Jaeger with SQL child spans |
+| Dashboards | Grafana provisioned with data sources and the OmniDesk API dashboard (`--profile observability`) | ✅ |
+| Load test | k6 scenario for authenticated reads + task writes with thresholds | ✅ 9,525 requests, 0 errors, p95 481 ms on a laptop dev server |
+| E2E in CI | Playwright (mocked API) and a real-stack job (API + PostgreSQL + Redis + Mailpit + MCP server) | ✅ workflow linted with actionlint; real-stack spec passes locally |
+| Backup / restore | `backup.py` + `restore_drill.py` (checksums, row counts, RLS coverage, files) | ✅ drill passed |
+| Retention | Scheduled purge of operational data with configurable periods | ✅ `test_retention.py` |
+| Hardening | Security headers, request-id sanitising, dependency audits clean, migration round trip in CI | ✅ |
+| Not yet | Third-party penetration test, ClamAV malware scanning, multi-region / HA database, SLOs with error budgets | ⬜ |

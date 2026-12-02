@@ -1,6 +1,8 @@
 "use client";
 
-import { Activity, Lock, Search } from "lucide-react";
+import { Activity, Bell, Lock, Search, Settings2 } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
 import { JsonView } from "@/components/common/json-view";
@@ -10,36 +12,72 @@ import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/state
 import { Pill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NotificationInbox } from "@/components/notifications/notification-inbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { AuditLog } from "@/lib/api/types";
+import type { AuditLog as AuditLogEntry } from "@/lib/api/types";
 import { formatDateTime, humanize } from "@/lib/format";
 import { useAuditLogs } from "@/lib/queries";
 
-export function ActivityPage() {
-  const { workspaceId, can } = useWorkspaceContext();
-  const allowed = can("audit.read");
-  const [action, setAction] = useState("");
-  const deferredAction = useDeferredValue(action.trim());
-  const logs = useAuditLogs(workspaceId, deferredAction, allowed);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const rows = logs.data?.pages.flatMap((p) => p.items) ?? [];
+type View = "inbox" | "audit";
 
-  if (!allowed) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Activity & Notifications" />
-        <EmptyState icon={Lock} title="Owners and admins only" description="The audit log is visible to workspace owners and admins." />
-      </div>
-    );
-  }
+export function ActivityPage() {
+  const { can, workspaceId } = useWorkspaceContext();
+  const allowed = can("audit.read");
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const requested = params.get("view");
+  const view: View = requested === "audit" && allowed ? "audit" : requested === "inbox" || !allowed ? "inbox" : "audit";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Activity & Notifications"
-        description="An append-only audit trail of security-relevant actions in this workspace. Notification preferences arrive with the notification center in Phase 6."
+        description={
+          allowed
+            ? "Your notification inbox, and an append-only audit trail of security-relevant actions in this workspace."
+            : "Your notification inbox for this workspace."
+        }
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/w/${workspaceId}/settings?tab=notifications`}>
+              <Settings2 /> Notification preferences
+            </Link>
+          </Button>
+        }
       />
+      <Tabs value={view} onValueChange={(v) => router.replace(`${pathname}?view=${v}`, { scroll: false })}>
+        <TabsList>
+          <TabsTrigger value="inbox">
+            <Bell /> Inbox
+          </TabsTrigger>
+          <TabsTrigger value="audit" disabled={!allowed} title={allowed ? undefined : "Owners and admins only"}>
+            {allowed ? <Activity /> : <Lock />} Audit log
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="inbox" className="pt-4">
+          <NotificationInbox className="max-w-3xl rounded-lg border" />
+        </TabsContent>
+        <TabsContent value="audit" className="pt-4">
+          {allowed && <AuditLog />}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function AuditLog() {
+  const { workspaceId } = useWorkspaceContext();
+  const [action, setAction] = useState("");
+  const deferredAction = useDeferredValue(action.trim());
+  const logs = useAuditLogs(workspaceId, deferredAction, true);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const rows = logs.data?.pages.flatMap((p) => p.items) ?? [];
+
+  return (
+    <div className="space-y-4">
       <div className="relative max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
@@ -95,7 +133,7 @@ export function ActivityPage() {
   );
 }
 
-function ActivityRow({ log, expanded, onToggle }: { log: AuditLog; expanded: boolean; onToggle: () => void }) {
+function ActivityRow({ log, expanded, onToggle }: { log: AuditLogEntry; expanded: boolean; onToggle: () => void }) {
   const hasMetadata = log.metadata && Object.keys(log.metadata).length > 0;
   return (
     <>

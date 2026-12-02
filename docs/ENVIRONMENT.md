@@ -95,6 +95,47 @@ Usage is capped per workspace by the plan's `ai_credits_monthly` (one credit = o
 For offline end-to-end testing without a key, run `uv run python scripts/fake_llm_server.py` and start
 the API with `AI_API_KEY=fake AI_BASE_URL=http://127.0.0.1:8899/v1/`.
 
+## Knowledge base
+
+| Variable | Default | Description |
+|---|---|---|
+| `STORAGE_DIR` | `<repo>/data/storage` (`/app/data/storage` in Docker) | Where uploaded files are kept. Back it up together with the database |
+| `KNOWLEDGE_MAX_UPLOAD_MB` | `20` | Largest file accepted |
+| `AI_EMBEDDING_MODEL` | `gemini-embedding-001` | Embedding model at the AI provider (768-dimension vectors). Without `AI_API_KEY`, search falls back to keyword-only |
+
+## Billing (Stripe)
+
+| Variable | Default | Description |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | – | `sk_test_…` or `sk_live_…`. Without it (and the webhook secret) billing is read-only and checkout returns `503 billing_disabled` |
+| `STRIPE_WEBHOOK_SECRET` | – | `whsec_…` from the Stripe dashboard webhook endpoint, or printed by `stripe listen` |
+| `STRIPE_API_BASE` | `https://api.stripe.com` | Stripe API base URL |
+| `STRIPE_WEBHOOK_TOLERANCE_SECONDS` | `300` | Maximum age of a webhook signature |
+
+After setting the keys run `uv run python -m omnidesk.cli stripe-sync` once to create the Stripe products
+and monthly prices for the paid plans. Webhook endpoint: `{API}/api/v1/billing/stripe/webhook` — locally
+`stripe listen --forward-to localhost:8000/api/v1/billing/stripe/webhook`. See [BILLING.md](BILLING.md).
+
+## Enterprise SSO and administration
+
+Single sign-on needs no environment variables: each workspace owner configures their OpenID Connect
+provider in Settings, and the redirect URI is `{API_BASE_URL}/api/v1/auth/sso/callback`. Domain
+verification uses public DNS (TXT records). Platform administrators come from `PLATFORM_ADMIN_EMAILS`
+(at sign-up) or `uv run python -m omnidesk.cli make-admin you@example.com`. See [ADMIN.md](ADMIN.md).
+
+## Observability and data retention
+
+| Variable | Default | Description |
+|---|---|---|
+| `METRICS_ENABLED` | `true` | Serve Prometheus metrics at `/metrics` |
+| `METRICS_TOKEN` | – | Bearer token scrapers must send. Without it `/metrics` is served only to loopback/private clients, and never in production |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | – | e.g. `http://localhost:4318`; turns on OpenTelemetry tracing (FastAPI, SQL, httpx) |
+| `OTEL_SERVICE_NAME` / `OTEL_SAMPLE_RATIO` | `omnidesk-api` / `1.0` | Trace service name and sampling ratio |
+| `RETENTION_ENABLED` | `true` | Run the retention purge from the background runner |
+| `RETENTION_INTERVAL_MINUTES` | `60` | How often it runs |
+| `RETENTION_*_DAYS` | see [OPERATIONS.md](OPERATIONS.md#data-retention) | Per-data-type retention (`RETENTION_AUDIT_DAYS=0` keeps audit logs forever) |
+| `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | `admin` / `change-me-grafana` | Grafana login for `docker compose --profile observability` — change the password |
+
 ## Workflow automation
 
 | Variable | Default | Description |

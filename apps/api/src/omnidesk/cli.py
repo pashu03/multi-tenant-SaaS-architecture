@@ -4,6 +4,7 @@
     python -m omnidesk.cli rotate-secrets    re-wrap all credential data keys with the active key
     python -m omnidesk.cli verify-marketplace          check every marketplace listing live
     python -m omnidesk.cli make-admin you@example.com   grant platform-admin rights
+    python -m omnidesk.cli stripe-sync                 create the Stripe products/prices for paid plans
     python -m omnidesk.cli send-test-email you@example.com
                                              send one email through the current EMAIL_MODE
 """
@@ -112,14 +113,29 @@ async def _make_admin(email: str) -> int:
         await services.close()
 
 
+async def _stripe_sync() -> int:
+    services = build_services(get_settings())
+    try:
+        if not services.billing.enabled:
+            print("Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in .env first.")
+            return 1
+        for line in await services.billing.sync_prices():
+            print(line)
+        return 0
+    finally:
+        await services.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="omnidesk")
     parser.add_argument("command", choices=["check-config", "rotate-secrets", "send-test-email", "verify-marketplace",
-                                                "make-admin"])
+                                                "make-admin", "stripe-sync"])
     parser.add_argument("to", nargs="?", help="recipient for send-test-email / email for make-admin")
     args = parser.parse_args()
     if args.command == "verify-marketplace":
         return asyncio.run(_verify_marketplace())
+    if args.command == "stripe-sync":
+        return asyncio.run(_stripe_sync())
     if args.command == "make-admin":
         if not args.to:
             parser.error("make-admin needs an email address")

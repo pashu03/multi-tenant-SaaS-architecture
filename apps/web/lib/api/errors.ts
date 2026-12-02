@@ -55,6 +55,49 @@ const MESSAGES: Record<string, string> = {
   not_installable: "This server can't be installed yet.",
   credential_required: "This server needs a token. Paste it to install.",
   already_installed: "This server is already installed in this workspace.",
+  // Knowledge Base & search
+  file_too_large: "That file is too large. The limit is 20 MB.",
+  unsupported_file: "That file type isn't supported. Use PDF, Word (.docx), Excel (.xlsx), CSV, Markdown or text.",
+  document_not_found: "This document no longer exists or isn't shared with you.",
+  assistant_not_configured: "No AI provider is configured on this server, so answers can't be generated.",
+  ai_credit_limit: "This workspace has used all of its AI credits for this month.",
+  // Memory, tasks & calendar
+  sensitive_content: "Memories can't contain passwords, keys or other secrets.",
+  invalid_assignee: "The assignee must be a member of this workspace.",
+  // Billing
+  billing_disabled: "Online payments aren't configured on this server, so plans can't be bought or changed here.",
+  stripe_error: "Stripe couldn't complete the request. Please try again in a moment.",
+  contact_sales: "The Enterprise plan is arranged with the OmniDesk team, not bought online.",
+  plan_free: "To move to the Free plan, cancel your subscription instead.",
+  already_on_plan: "This workspace is already on that plan.",
+  no_billing_account: "This workspace has no billing account yet. Choose a paid plan first.",
+  no_subscription: "This workspace has no paid subscription.",
+  price_missing: "This plan isn't set up for online payment yet. Ask the OmniDesk operator to run stripe-sync.",
+  unknown_plan: "That plan doesn't exist.",
+  // Analytics, admin & support access
+  invalid_range: "Choose 7, 30 or 90 days.",
+  support_access_required: "A workspace owner must approve your support-access request first.",
+  grant_exists: "You already have an open or active request for this workspace.",
+  owner_only: "Only workspace owners can do this.",
+  already_decided: "This request was already decided.",
+  self_action: "You can't do that to your own account.",
+  target_is_admin: "Remove platform-admin rights before suspending an administrator.",
+  stripe_managed: "This workspace pays through Stripe; change the plan there or cancel it first.",
+  // Single sign-on
+  sso_required: "Your organization requires single sign-on. Continue with SSO instead.",
+  sso_not_configured: "Single sign-on isn't set up for this email domain.",
+  plan_feature: "Your plan doesn't include this feature.",
+  invalid_domain: "Enter a domain like example.com.",
+  domain_exists: "This domain is already added.",
+  domain_not_verified: "We couldn't find the TXT record yet. DNS changes can take a while to appear — try again shortly.",
+  domain_claimed: "Another workspace has already verified this domain.",
+  too_many_domains: "A workspace can have up to 20 domains.",
+  client_secret_required: "Enter the client secret from your identity provider.",
+  issuer_mismatch: "The identity provider's discovery document names a different issuer. Check the issuer URL.",
+  discovery_incomplete: "The identity provider's discovery document is missing required endpoints.",
+  provider_unreachable: "Couldn't reach the identity provider. Check the issuer URL.",
+  provider_error: "The identity provider returned an unexpected response.",
+  enforce_needs_domain: "Verify at least one domain and enable SSO before enforcing it.",
 };
 
 export function messageForCode(code: string | null | undefined, fallback?: string): string {
@@ -76,6 +119,12 @@ const CONTEXTUAL_CODES = new Set([
   "workflow_disabled",
   "not_active",
   "not_installable",
+  "plan_limit",
+  "ai_credit_limit",
+  "plan_feature",
+  "domain_not_verified",
+  "provider_unreachable",
+  "provider_error",
 ]);
 
 /** Best message for any thrown value: prefers the code mapping, then the API detail. */

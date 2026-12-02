@@ -230,6 +230,9 @@ export async function mockApi(page: Page) {
     if (path === `${ws}/connections`) return json(route, []);
     if (path === `${ws}/workflows`) return json(route, []);
     if (path === "/integrations/catalog") return json(route, []);
+    // The top-bar bell polls these on every page.
+    if (path === `${ws}/notifications/count`) return json(route, { unread: 0 });
+    if (path === `${ws}/notifications`) return json(route, { items: [], next_cursor: null });
     return json(route, { code: "not_found", detail: `No fixture for ${method} ${path}` }, 404);
   });
   return calls;

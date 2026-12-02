@@ -49,6 +49,10 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check src tests migrations
       - run: uv run pytest -q --timeout 120
+      - name: Migrations downgrade cleanly
+        env:
+          MIGRATION_DATABASE_URL: postgresql+asyncpg://omnidesk:ci-owner-password@localhost:5432/omnidesk_test
+        run: uv run alembic downgrade base && uv run alembic upgrade head
 
   web:
     runs-on: ubuntu-latest
@@ -66,6 +70,110 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
+
+  e2e:
+    # Browser tests against a production build with a mocked API (fast, no backend needed).
+    runs-on: ubuntu-latest
+    needs: web
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-mocked
+          path: apps/web/test-results
+          retention-days: 7
+
+  e2e-real-stack:
+    # The whole product end to end: real API + PostgreSQL (RLS) + Redis + Mailpit + an MCP server.
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: omnidesk
+          POSTGRES_PASSWORD: ci-owner-password
+          POSTGRES_DB: omnidesk
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U omnidesk" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports: ["1025:1025", "8025:8025"]
+    env:
+      APP_ENV: development
+      APP_BASE_URL: http://localhost:3100
+      API_BASE_URL: http://localhost:3100
+      JWT_SECRET: ci-only-jwt-secret-for-e2e-xxxxxxxxxxxxxxxxxxxxxxxx
+      SECRET_ENCRYPTION_KEYS: k1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DATABASE_URL: postgresql+asyncpg://omnidesk_app:ci-app-password@localhost:5432/omnidesk
+      DATABASE_SYSTEM_URL: postgresql+asyncpg://omnidesk:ci-owner-password@localhost:5432/omnidesk
+      REDIS_URL: redis://localhost:6379/0
+      EMAIL_MODE: mock
+      MOCK_SMTP_HOST: localhost
+      MOCK_SMTP_PORT: "1025"
+      MCP_ALLOW_HTTP: "true"
+      MCP_ALLOW_PRIVATE_NETWORKS: "true"
+      API_INTERNAL_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Database roles and extensions
+        run: |
+          PGPASSWORD=ci-owner-password psql -h localhost -U omnidesk -d omnidesk -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE omnidesk_app LOGIN PASSWORD 'ci-app-password' NOSUPERUSER NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE omnidesk TO omnidesk_app;
+          CREATE EXTENSION IF NOT EXISTS vector;
+          CREATE EXTENSION IF NOT EXISTS citext;
+          GRANT USAGE ON SCHEMA public TO omnidesk_app;
+          SQL
+      - name: Migrate and start the API + demo MCP server
+        working-directory: apps/api
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+          nohup uv run python scripts/demo_mcp_server.py > demo-mcp.log 2>&1 &
+          nohup uv run uvicorn --factory omnidesk.main:app_factory --host 127.0.0.1 --port 8000 > api.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8000/readyz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8000/readyz
+      - name: Build the web app against the real API
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Real-stack E2E
+        working-directory: apps/web
+        env:
+          E2E_REAL_API: "1"
+          MAILPIT_URL: http://localhost:8025
+        run: npx playwright test real-stack
+      - name: API logs
+        if: failure()
+        run: tail -n 200 apps/api/api.log apps/api/demo-mcp.log
 
   security:
     runs-on: ubuntu-latest

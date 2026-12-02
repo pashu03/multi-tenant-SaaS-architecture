@@ -51,7 +51,7 @@ export async function Pricing() {
               <span className="text-3xl font-semibold tracking-tight tabular-nums">
                 {formatPrice(plan.price_monthly_cents, plan.currency)}
               </span>
-              <span className="text-sm text-muted-foreground"> / month</span>
+              {plan.price_monthly_cents !== null && <span className="text-sm text-muted-foreground"> / month</span>}
             </p>
             <Button asChild className="mt-4" variant={featured ? "default" : "outline"}>
               <Link href="/register">{plan.price_monthly_cents === 0 ? "Start free" : `Choose ${plan.name}`}</Link>

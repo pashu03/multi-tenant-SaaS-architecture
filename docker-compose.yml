@@ -3,6 +3,7 @@
 #   Infrastructure only (run api/web from source):  docker compose up -d postgres redis mailpit
 #   Full stack:                                      docker compose --profile app up -d --build
 #   Full stack behind Nginx on :80:                  docker compose --profile app --profile proxy up -d --build
+#   Observability (Prometheus :9090, Grafana :3001, Jaeger :16686): add  --profile observability
 #
 # All secrets come from .env (copy .env.example). Nothing here is production-grade secret material.
 
@@ -16,6 +17,7 @@ x-api-env: &api-env
   DATABASE_SYSTEM_URL: postgresql+asyncpg://${POSTGRES_USER:-omnidesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-omnidesk}
   DB_APP_ROLE: ${OMNIDESK_APP_DB_USER:-omnidesk_app}
   REDIS_URL: redis://redis:6379/0
+  STORAGE_DIR: /app/data/storage
   JWT_SECRET: ${JWT_SECRET}
   SECRET_ENCRYPTION_KEYS: ${SECRET_ENCRYPTION_KEYS}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -35,6 +37,15 @@ x-api-env: &api-env
   GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
   MCP_ALLOW_HTTP: ${MCP_ALLOW_HTTP:-false}
   MCP_ALLOW_PRIVATE_NETWORKS: ${MCP_ALLOW_PRIVATE_NETWORKS:-false}
+  PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+  AI_BASE_URL: ${AI_BASE_URL:-}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-gemini-embedding-001}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
 services:
   postgres:
@@ -97,6 +108,8 @@ services:
     restart: unless-stopped
     environment:
       <<: *api-env
+    volumes:
+      - storage:/app/data/storage  # knowledge-base uploads (back this up with the database)
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -152,6 +165,50 @@ services:
       - web
       - api
 
+  # ---- observability (optional) -------------------------------------------------------------
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # scrape an API running from source on the host
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+
+  jaeger:
+    profiles: ["observability"]
+    image: jaegertracing/jaeger:2.9.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686"  # UI
+      - "127.0.0.1:4318:4318"    # OTLP/HTTP — set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 (http://jaeger:4318 in Docker)
+
 volumes:
   pgdata:
   redisdata:
+  storage:
+  promdata:
+  grafanadata:

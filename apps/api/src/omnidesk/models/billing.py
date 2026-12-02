@@ -1,7 +1,7 @@
 """Plans (configurable pricing & limits) and per-workspace subscriptions.
 
-Stripe columns are present for Phase 7; until then every workspace has an internal subscription to
-its plan and no payment is taken.
+Every workspace has exactly one subscription row. Free and admin-assigned plans have no Stripe ids; paid
+plans are created through Stripe Checkout and kept in sync by verified webhooks (`billing_events`).
 """
 
 from __future__ import annotations
@@ -50,3 +50,17 @@ class Subscription(Base):
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     created_at: Mapped[Timestamp]
     updated_at: Mapped[UpdatedAt]
+
+
+class BillingEvent(Base):
+    """Stripe webhook events already handled (idempotency). Written only by the system session."""
+
+    __tablename__ = "billing_events"
+
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)  # Stripe event id (evt_...)
+    type: Mapped[str] = mapped_column(String(80), nullable=False)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="SET NULL"))
+    received_at: Mapped[Timestamp]
+    processed_at: Mapped[OptionalTimestamp]
+    error: Mapped[str | None] = mapped_column(Text)

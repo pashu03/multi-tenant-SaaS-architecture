@@ -14,7 +14,10 @@ applications, APIs and MCP servers, then work with them from one secure, AI-powe
 | 3 — App connections | GitHub, Gmail, LinkedIn, Google Calendar, Google Drive, Google Sheets, Telegram: personal OAuth/token connections, encrypted tokens with refresh and revocation, actions through the same policy/approval engine | ✅ Implemented and tested against provider fakes; live use needs your OAuth credentials ([docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)) |
 | 4 — AI Assistant | Streaming assistant on any OpenAI-compatible model (default Google Gemini) that uses your connected apps and MCP tools through the same policy/approval engine, with plan credits | ✅ Implemented and tested; set `AI_API_KEY` (free Gemini key) to use it |
 | 5 — AI Agents | Saved agents with instructions, chosen tools, approval modes, step limits and workspace sharing; each runner uses their own accounts | ✅ Implemented and tested (verified live with Gemini) |
-| 5–8 | Workflow automation, MCP marketplace, knowledge/RAG, billing, admin, production hardening | Designed, not built. See [docs/ROADMAP.md](docs/ROADMAP.md) |
+| 5 — Workflows & Marketplace | Visual workflow editor with a durable engine (schedules, webhooks, approvals, retries); MCP Marketplace of live-verified public servers | ✅ Implemented and tested ([docs/WORKFLOWS.md](docs/WORKFLOWS.md), [docs/MARKETPLACE.md](docs/MARKETPLACE.md)) |
+| 6 — Knowledge & productivity | Knowledge base with hybrid search and cited answers, universal search, AI memory, tasks, calendar (incl. Google), notification centre | ✅ Implemented and tested (verified live with Gemini) ([docs/KNOWLEDGE.md](docs/KNOWLEDGE.md), [docs/PRODUCTIVITY.md](docs/PRODUCTIVITY.md)) |
+| 7 — Commercial SaaS | Stripe billing and usage metering, Super Admin panel, owner-approved support access, analytics, enterprise OIDC SSO with verified domains | ✅ Implemented and tested; live payments need your Stripe keys ([docs/BILLING.md](docs/BILLING.md), [docs/ADMIN.md](docs/ADMIN.md)) |
+| 8 — Production readiness | Prometheus metrics + alerts, OpenTelemetry tracing, Grafana dashboard, k6 load test, backup/restore drill, retention purge, E2E in CI, hardening | ✅ Implemented and verified ([docs/OPERATIONS.md](docs/OPERATIONS.md)); a third-party pentest is still to do |
 
 Everything shown in the product reflects real data. Modules that aren't built yet are labelled
 "planned" in the navigation and the integration catalogue. Nothing is faked.
@@ -112,6 +115,8 @@ every test. It covers:
 * [Roadmap](docs/ROADMAP.md): phases with acceptance criteria and verified status
 * [Deployment](docs/DEPLOYMENT.md): local, VPS, HTTPS, backups/restore, migration path
 * [Environment](docs/ENVIRONMENT.md): every configuration variable
+* [Operations](docs/OPERATIONS.md): metrics, tracing, dashboards, load testing, backups, retention
+* [Billing](docs/BILLING.md) and [Admin & SSO](docs/ADMIN.md): Stripe, plans, Super Admin, support access, SSO
 
 ## Security notes
 

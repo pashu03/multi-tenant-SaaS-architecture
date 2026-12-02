@@ -203,7 +203,7 @@ test("real stack: register → verify → MCP gateway → approvals → workspac
     await expect(page.getByRole("table").first()).toContainText(email);
 
     await sidebar(page, "Billing & Subscription").click();
-    await expect(page.getByRole("heading", { name: "Available plans" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Plans", exact: true })).toBeVisible();
     await expect(page.getByText("Custom MCP servers").first()).toBeVisible();
 
     await sidebar(page, "Settings").click();
@@ -270,7 +270,7 @@ test("real stack: register → verify → MCP gateway → approvals → workspac
 
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(teamUrl);
     await expect(page.getByRole("button", { name: "Account menu" }).first()).toContainText("Real Stack Renamed");
   });
@@ -318,10 +318,10 @@ test("real stack: invite a teammate, accept, and see member-level permissions", 
     });
 
     await test.step("member sees member-level UI", async () => {
-      // No audit log or billing for members; MCP management is disabled with an explanation.
+      // No billing for members (Activity shows only their inbox); MCP management is disabled with an explanation.
       const nav = inviteePage.getByRole("navigation", { name: "Workspace" });
       await expect(nav.getByRole("link", { name: "Custom MCP Servers", exact: true })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Activity & Notifications", exact: true })).toHaveCount(0);
+      await expect(nav.getByRole("link", { name: "Activity & Notifications", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Billing & Subscription", exact: true })).toHaveCount(0);
       await nav.getByRole("link", { name: "Custom MCP Servers", exact: true }).click();
       await expect(inviteePage.getByRole("button", { name: "Add MCP server" }).first()).toBeDisabled();

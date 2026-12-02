@@ -84,4 +84,21 @@ export const OAUTH_ERRORS: Record<string, string> = {
   provider_not_configured: "That sign-in provider isn't configured on this server.",
   registration_closed: "New registrations are currently closed.",
   account_disabled: "This account has been disabled.",
+  oauth_denied: "Sign-in was cancelled at the provider.",
+  oauth_state_invalid: "The sign-in request expired or was tampered with. Please try again.",
+  oauth_email_unverified:
+    "Your provider account's email isn't verified, so we can't link it. Verify it with the provider or sign in with a password.",
+  // Single sign-on (docs/ADMIN.md)
+  sso_required: "Your organization requires single sign-on. Continue with SSO.",
+  sso_denied: "Sign-in was cancelled at your identity provider.",
+  sso_not_configured: "Single sign-on isn't set up for this email domain.",
+  invalid_token: "Your identity provider's response couldn't be verified. Please try again or contact your administrator.",
+  sso_domain_mismatch: "Your identity provider signed you in with an address outside your organization's verified domains.",
+  sso_subject_mismatch: "This email is already linked to a different identity-provider account. Contact your administrator.",
+  seat_limit: "Your organization's workspace has no free seats. Ask an owner to upgrade the plan.",
+  token_exchange_failed: "Your identity provider didn't complete sign-in. Please try again.",
+  provider_unreachable: "We couldn't reach your identity provider. Please try again shortly.",
+  email_missing: "Your identity provider didn't share an email address with us.",
+  email_unverified: "Your identity provider marks your email as unverified.",
+  url_not_allowed: "Your identity provider's address isn't allowed. Contact your administrator.",
 };

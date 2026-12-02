@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShortcutKbd } from "@/components/common/shortcut";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -88,6 +89,7 @@ export function Topbar() {
       >
         <Search />
       </Button>
+      <NotificationBell />
       <ThemeToggle />
     </header>
   );

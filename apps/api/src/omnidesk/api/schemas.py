@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
@@ -828,3 +828,578 @@ class MarketplaceInstallOut(Model):
     server: McpServerOut
     discovery: DiscoveryResultOut | None
     discovery_error: GatewayErrorOut | None
+
+
+# ---- Knowledge Base & Universal Search -------------------------------------------------
+Visibility = Literal["private", "workspace"]
+
+
+class KnowledgeDocumentOut(Model):
+    id: uuid.UUID
+    title: str
+    source_type: Literal["file", "url", "text"]
+    filename: str | None
+    mime_type: str | None
+    size_bytes: int
+    source_url: str | None
+    visibility: Visibility
+    ai_allowed: bool
+    status: Literal["processing", "ready", "failed"]
+    error: str | None
+    chunk_count: int
+    char_count: int
+    semantic: bool
+    owner: UserRef | None
+    is_mine: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class KnowledgeChunkOut(Model):
+    id: uuid.UUID
+    ordinal: int
+    location: str | None
+    text: str
+
+
+class KnowledgeDocumentDetailOut(KnowledgeDocumentOut):
+    chunks: list[KnowledgeChunkOut]
+
+
+class KnowledgeUrlIn(Model):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=2048)]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    visibility: Visibility = "private"
+    ai_allowed: bool = True
+
+
+class KnowledgeTextIn(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2_000_000)]
+    visibility: Visibility = "private"
+    ai_allowed: bool = True
+
+
+class KnowledgeUpdateIn(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    visibility: Visibility | None = None
+    ai_allowed: bool | None = None
+
+
+class SearchHitOut(Model):
+    document_id: uuid.UUID
+    document_title: str
+    chunk_id: uuid.UUID
+    location: str | None
+    snippet: str
+    score: float
+    match: Literal["keyword", "semantic", "both"]
+
+
+class KnowledgeSearchIn(Model):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    limit: Annotated[int, Field(ge=1, le=30)] = 10
+    document_ids: list[uuid.UUID] | None = None
+
+
+class KnowledgeSearchOut(Model):
+    hits: list[SearchHitOut]
+    semantic: bool
+
+
+class KnowledgeAskIn(Model):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    document_ids: list[uuid.UUID] | None = None
+
+
+class AskSourceOut(SearchHitOut):
+    n: int
+
+
+class KnowledgeAskOut(Model):
+    answer: str
+    sources: list[AskSourceOut]
+    grounded: bool
+
+
+class SearchConversationOut(Model):
+    id: uuid.UUID
+    title: str
+    snippet: str
+    updated_at: datetime
+
+
+class SearchAgentOut(Model):
+    id: uuid.UUID
+    name: str
+    description: str
+
+
+class SearchWorkflowOut(Model):
+    id: uuid.UUID
+    name: str
+    description: str
+    enabled: bool
+
+
+class SearchToolOut(Model):
+    id: uuid.UUID
+    qualified_name: str
+    title: str
+    source: str
+
+
+class AppSearchItemOut(Model):
+    title: str
+    snippet: str
+    url: str | None = None
+    date: str | None = None
+
+
+class AppSearchOut(Model):
+    app: str
+    status: Literal["ok", "error", "not_connected"]
+    error: str | None = None
+    items: list[AppSearchItemOut] = Field(default_factory=list)
+
+
+class UniversalSearchOut(Model):
+    query: str
+    knowledge: list[SearchHitOut]
+    conversations: list[SearchConversationOut]
+    agents: list[SearchAgentOut]
+    workflows: list[SearchWorkflowOut]
+    tools: list[SearchToolOut]
+    apps: list[AppSearchOut]
+
+
+class SearchHistoryOut(Model):
+    id: uuid.UUID
+    query: str
+    kind: Literal["search", "ask"]
+    created_at: datetime
+
+
+# ---- AI memory, tasks, calendar, notifications ------------------------------------------
+MemoryKind = Literal["preference", "profile", "project", "responsibility", "note"]
+_MemoryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class MemoryOut(Model):
+    id: uuid.UUID
+    kind: MemoryKind
+    content: str
+    enabled: bool
+    source: Literal["manual", "suggested"]
+    agent_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryListOut(Model):
+    enabled: bool
+    items: list[MemoryOut]
+
+
+class MemoryIn(Model):
+    kind: MemoryKind = "note"
+    content: _MemoryText
+    agent_id: uuid.UUID | None = None
+    source: Literal["manual", "suggested"] = "manual"
+
+
+class MemoryUpdateIn(Model):
+    kind: MemoryKind | None = None
+    content: _MemoryText | None = None
+    enabled: bool | None = None
+
+
+class MemorySettingsIn(Model):
+    enabled: bool
+
+
+class MemorySettingsOut(Model):
+    enabled: bool
+
+
+class MemorySuggestIn(Model):
+    conversation_id: uuid.UUID
+
+
+class MemorySuggestionOut(Model):
+    kind: MemoryKind
+    content: str
+
+
+class MemorySuggestOut(Model):
+    suggestions: list[MemorySuggestionOut]
+
+
+TaskStatus = Literal["todo", "in_progress", "blocked", "done"]
+TaskPriority = Literal["low", "medium", "high", "urgent"]
+
+
+class TaskSourceIn(Model):
+    type: Literal["manual", "ai", "email", "github", "workflow"] = "manual"
+    url: Annotated[str, StringConstraints(max_length=2048)] | None = None
+    label: Annotated[str, StringConstraints(max_length=200)] | None = None
+
+
+class TaskOut(Model):
+    id: uuid.UUID
+    title: str
+    description: str
+    status: TaskStatus
+    priority: TaskPriority
+    due_at: datetime | None
+    remind_at: datetime | None
+    assignee: UserRef | None
+    created_by: UserRef | None
+    visibility: Visibility
+    position: float
+    source: TaskSourceIn
+    overdue: bool
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+_TaskTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class TaskIn(Model):
+    title: _TaskTitle
+    description: Annotated[str, StringConstraints(max_length=20_000)] = ""
+    status: TaskStatus = "todo"
+    priority: TaskPriority = "medium"
+    due_at: datetime | None = None
+    remind_at: datetime | None = None
+    assignee_id: uuid.UUID | None = None
+    visibility: Visibility = "private"
+    source: TaskSourceIn | None = None
+
+
+class TaskUpdateIn(Model):
+    title: _TaskTitle | None = None
+    description: Annotated[str, StringConstraints(max_length=20_000)] | None = None
+    status: TaskStatus | None = None
+    priority: TaskPriority | None = None
+    due_at: datetime | None = None
+    remind_at: datetime | None = None
+    assignee_id: uuid.UUID | None = None
+    visibility: Visibility | None = None
+
+
+class TaskMoveIn(Model):
+    id: uuid.UUID
+    status: TaskStatus
+    position: float
+
+
+class TaskReorderIn(Model):
+    moves: list[TaskMoveIn] = Field(max_length=200)
+
+
+class TaskSuggestIn(Model):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=20_000)]
+
+
+class TaskSuggestionOut(Model):
+    title: str
+    description: str
+    priority: TaskPriority
+    due_at: datetime | None
+
+
+class TaskSuggestOut(Model):
+    suggestions: list[TaskSuggestionOut]
+
+
+class CalendarEventOut(Model):
+    id: str
+    source: Literal["omnidesk", "google"]
+    title: str
+    description: str
+    location: str
+    start: datetime
+    end: datetime
+    all_day: bool
+    visibility: Visibility
+    url: str | None
+    editable: bool
+    conflicts_with: list[str]
+
+
+class CalendarSourceOut(Model):
+    source: Literal["google"]
+    status: Literal["ok", "error", "not_connected"]
+    error: str | None = None
+
+
+class CalendarEventsOut(Model):
+    events: list[CalendarEventOut]
+    sources: list[CalendarSourceOut]
+
+
+class CalendarEventIn(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    description: Annotated[str, StringConstraints(max_length=8000)] = ""
+    location: Annotated[str, StringConstraints(max_length=500)] = ""
+    start: datetime
+    end: datetime
+    all_day: bool = False
+    visibility: Visibility = "private"
+    target: Literal["omnidesk", "google"] = "omnidesk"
+
+
+class CalendarEventUpdateIn(Model):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] | None = None
+    description: Annotated[str, StringConstraints(max_length=8000)] | None = None
+    location: Annotated[str, StringConstraints(max_length=500)] | None = None
+    start: datetime | None = None
+    end: datetime | None = None
+    all_day: bool | None = None
+    visibility: Visibility | None = None
+
+
+class CalendarEventEnvelope(Model):
+    event: CalendarEventOut
+
+
+class WorkingHours(Model):
+    start: Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")] = "09:00"
+    end: Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")] = "18:00"
+
+
+class AvailabilityIn(Model):
+    start_date: date
+    end_date: date
+    duration_minutes: Annotated[int, Field(ge=15, le=480)] = 30
+    working_hours: WorkingHours = Field(default_factory=WorkingHours)
+    weekdays: list[Annotated[int, Field(ge=0, le=6)]] = Field(default_factory=lambda: [0, 1, 2, 3, 4])
+    sources: list[Literal["omnidesk", "google"]] = Field(default_factory=lambda: ["omnidesk", "google"])
+
+
+class SlotOut(Model):
+    start: datetime
+    end: datetime
+
+
+class AvailabilityOut(Model):
+    slots: list[SlotOut]
+    timezone: str
+
+
+NotificationKind = Literal["approval_requested", "workflow_failed", "workflow_waiting", "task_due", "task_assigned",
+                           "integration_alert", "knowledge_failed", "billing",
+                           "support_access", "system"]
+
+
+class NotificationOut(Model):
+    id: uuid.UUID
+    kind: NotificationKind
+    title: str
+    body: str
+    link: str | None
+    read: bool
+    created_at: datetime
+
+
+class NotificationCountOut(Model):
+    unread: int
+
+
+class ChannelPrefs(Model):
+    in_app: bool
+    email: bool
+
+
+# ---- billing (Phase 7) ------------------------------------------------------
+class UsageLineOut(Model):
+    key: str
+    label: str
+    used: int
+    limit: int | None
+    period: Literal["month", "day", "total"]
+
+
+class SubscriptionOut(Model):
+    status: str
+    managed_by: Literal["stripe", "internal"]
+    current_period_end: datetime | None
+    cancel_at_period_end: bool
+    has_billing_account: bool
+
+
+class BillingOut(Model):
+    plan: PlanOut
+    subscription: SubscriptionOut
+    stripe_enabled: bool
+    can_manage: bool
+    usage: list[UsageLineOut]
+
+
+class CheckoutIn(Model):
+    plan_key: str = Field(min_length=1, max_length=32)
+
+
+class CheckoutOut(Model):
+    status: Literal["checkout", "updated"]
+    url: str | None
+    plan_key: str
+
+
+class UrlOut(Model):
+    url: str
+
+
+class InvoiceOut(Model):
+    id: str
+    number: str | None
+    status: str | None
+    amount_due: int
+    amount_paid: int
+    currency: str
+    created: datetime | None
+    hosted_invoice_url: str | None
+    invoice_pdf: str | None
+
+
+# ---- analytics, super admin, support access (Phase 7) ---------------------
+class AnalyticsOut(Model):
+    days: int
+    timezone: str
+    totals: dict[str, int]
+    daily: list[dict[str, Any]]
+    top_tools: list[dict[str, Any]]
+    executions_by_source: dict[str, int]
+    top_workflows: list[dict[str, Any]]
+    members: list[dict[str, Any]]
+
+
+class AdminOverviewOut(Model):
+    users: dict[str, int]
+    workspaces: dict[str, int]
+    plans: list[dict[str, Any]]
+    mrr_cents: int
+    signups_30d: list[dict[str, Any]]
+    usage_month: dict[str, float]
+    health_24h: dict[str, int | None]
+    system: dict[str, Any]
+
+
+class AdminWorkspaceOut(Model):
+    id: uuid.UUID
+    name: str
+    type: str
+    plan_key: str
+    subscription_status: str
+    managed_by: Literal["stripe", "internal"]
+    members: int
+    owner: UserRef | None
+    created_at: datetime
+
+
+class SupportGrantOut(Model):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    workspace_name: str | None = None
+    admin: UserRef | None
+    reason: str
+    hours: int
+    status: Literal["requested", "approved", "denied", "revoked", "expired"]
+    requested_at: datetime
+    decided_by: UserRef | None
+    decided_at: datetime | None
+    expires_at: datetime | None
+    active: bool
+
+
+class AdminWorkspaceDetailOut(AdminWorkspaceOut):
+    counts: dict[str, int]
+    support_grants: list[SupportGrantOut]
+
+
+class AdminUserOut(Model):
+    id: uuid.UUID
+    email: str
+    full_name: str
+    is_active: bool
+    is_platform_admin: bool
+    email_verified: bool
+    workspaces: int
+    last_login_at: datetime | None
+    created_at: datetime
+
+
+class AdminPlanIn(Model):
+    plan_key: str = Field(min_length=1, max_length=32)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class AdminReasonIn(Model):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class SupportRequestIn(Model):
+    reason: str = Field(min_length=10, max_length=500)
+    hours: int = Field(default=4, ge=1, le=72)
+
+
+class DiagnosticsOut(Model):
+    workspace_id: uuid.UUID
+    expires_at: datetime
+    mcp_servers: list[dict[str, Any]]
+    failed_executions: list[dict[str, Any]]
+    failed_workflow_runs: list[dict[str, Any]]
+    failed_documents: list[dict[str, Any]]
+    integrations: list[dict[str, Any]]
+
+
+# ---- enterprise SSO (Phase 7) ----------------------------------------------
+class DomainIn(Model):
+    domain: str = Field(min_length=3, max_length=253)
+
+
+class DomainOut(Model):
+    id: uuid.UUID
+    domain: str
+    verified: bool
+    verified_at: datetime | None
+    last_checked_at: datetime | None
+    txt_name: str
+    txt_value: str
+
+
+class SsoConnectionIn(Model):
+    issuer: str = Field(min_length=8, max_length=500)
+    client_id: str = Field(min_length=1, max_length=255)
+    client_secret: str | None = Field(default=None, min_length=1, max_length=2000)
+    default_role: Literal["member", "viewer"] = "member"
+    enabled: bool = True
+    enforce: bool = False
+
+
+class SsoConnectionOut(Model):
+    issuer: str
+    client_id: str
+    has_client_secret: bool
+    default_role: str
+    enabled: bool
+    enforce: bool
+    last_login_at: datetime | None
+    last_error: str | None
+    updated_at: datetime
+
+
+class SsoSettingsOut(Model):
+    available: bool
+    unavailable_reason: str | None
+    callback_url: str
+    domains: list[DomainOut]
+    connection: SsoConnectionOut | None
+
+
+class SsoStartIn(Model):
+    email: EmailStr
+    redirect_to: str | None = Field(default=None, max_length=512)

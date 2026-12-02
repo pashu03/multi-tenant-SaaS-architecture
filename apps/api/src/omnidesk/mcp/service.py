@@ -26,13 +26,14 @@ from omnidesk.mcp.client import Endpoint, GatewayError, McpGatewayClient, ProbeR
 from omnidesk.mcp.policy import ExecutionBlocked, evaluate, evaluate_connection
 from omnidesk.mcp.registry import SyncStats, sync_tools
 from omnidesk.mcp.results import argument_errors, normalize_result, output_schema_errors
-from omnidesk.models import AppConnection, McpExecution, McpServer, McpTool
+from omnidesk.models import AppConnection, McpExecution, McpServer, McpTool, WorkspaceMember
 from omnidesk.services import audit
 from omnidesk.services.entitlements import Entitlements
 from omnidesk.services.secrets import DatabaseSecretStore
 
 if TYPE_CHECKING:
     from omnidesk.integrations.service import ConnectionService
+    from omnidesk.services.notifications import Notifier
 
 log = structlog.get_logger(__name__)
 
@@ -54,6 +55,7 @@ class McpService:
         self.secrets = secrets
         self.limiter = limiter
         self.connections: ConnectionService | None = None  # set by build_services (native app connectors)
+        self.notifier: Notifier | None = None  # set by build_services
 
     # -- credentials --------------------------------------------------------
     async def endpoint_for(self, session: AsyncSession, server: McpServer) -> Endpoint:
@@ -170,7 +172,32 @@ class McpService:
         )
         session.add(execution)
         await session.flush()
+        if execution.status == "pending_approval":
+            await self._notify_pending(session, execution, connection)
         return execution
+
+    async def _notify_pending(self, session: AsyncSession, execution: McpExecution,
+                              connection: AppConnection | None) -> None:
+        """Tell whoever must decide, unless it's the requester, who is already looking at it."""
+        if self.notifier is None:
+            return
+        background = execution.source == "workflow"
+        kwargs: dict[str, Any] = {
+            "workspace_id": execution.workspace_id, "kind": "approval_requested",
+            "title": f"Approval needed: {execution.tool_name}"[:200],
+            "body": f"{execution.server_name} - requested by {'a workflow' if background else 'a member'}.",
+            "link": f"/w/{execution.workspace_id}/executions?status=pending_approval",
+            "dedupe_key": f"approval:{execution.id}"}
+        if connection is not None:
+            if background or connection.user_id != execution.requested_by:
+                await self.notifier.notify(session, user_id=connection.user_id, **kwargs)
+            return
+        rows = (await session.execute(select(WorkspaceMember.user_id).where(
+            WorkspaceMember.workspace_id == execution.workspace_id,
+            WorkspaceMember.role.in_(("owner", "admin"))))).scalars().all()
+        for user_id in rows:
+            if background or user_id != execution.requested_by:
+                await self.notifier.notify(session, user_id=user_id, **kwargs)
 
     async def _check_quota(self, session: AsyncSession, workspace_id: uuid.UUID, ent: Entitlements) -> None:
         cap = ent.limit("tool_executions_daily")

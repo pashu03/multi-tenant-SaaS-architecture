@@ -119,7 +119,7 @@ class McpExecution(Base):
         Index("ix_mcp_executions_server_created", "server_id", "created_at"),
         CheckConstraint(
             "status IN ('pending_approval','running','succeeded','failed','rejected')", name="status"),
-        CheckConstraint("source IN ('manual','assistant','agent','workflow')", name="source"),
+        CheckConstraint("source IN ('manual','assistant','agent','workflow','search')", name="source"),
     )
 
     id: Mapped[UUIDPk]

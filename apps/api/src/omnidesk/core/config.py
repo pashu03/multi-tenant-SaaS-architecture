@@ -10,6 +10,11 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
+def _default_data_dir() -> Path:
+    here = Path(__file__).resolve()
+    return (here.parents[5] / "data" / "storage") if len(here.parents) > 5 else Path("/app/data/storage")
+
+
 def _env_files() -> tuple[str, ...]:
     """`.env` lookup for development: the monorepo root (apps/api/src/omnidesk/core -> root), then CWD.
 
@@ -25,6 +30,9 @@ def _split_csv(value: object) -> object:
     if isinstance(value, str):
         return [item.strip() for item in value.split(",") if item.strip()]
     return value
+
+
+_REPO_ROOT_DATA = _default_data_dir()
 
 
 class Settings(BaseSettings):
@@ -118,6 +126,47 @@ class Settings(BaseSettings):
     assistant_max_tools: int = 100
     assistant_tool_result_chars: int = 20_000
 
+    # ---- Knowledge Base (Phase 6) ------------------------------------------
+    # Files are kept on local disk (STORAGE_DIR) behind a small interface; an S3-compatible store can
+    # replace it without changing callers. Embeddings use the same OpenAI-compatible AI provider.
+    storage_dir: str = str(_REPO_ROOT_DATA)
+    knowledge_max_upload_mb: int = 20
+    ai_embedding_model: str = "gemini-embedding-001"
+
+    # ---- Billing (Phase 7) ---------------------------------------------------
+    # Stripe test or live keys. Without STRIPE_SECRET_KEY billing is read-only (plans, usage) and paid plan
+    # changes are unavailable. STRIPE_WEBHOOK_SECRET (whsec_...) comes from the Stripe dashboard or
+    # `stripe listen`. Prices are created by `omnidesk stripe-sync`.
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    stripe_api_base: str = "https://api.stripe.com"
+    stripe_webhook_tolerance_seconds: int = 300
+
+    # ---- Data retention (Phase 8) -------------------------------------------
+    # Operational data is purged or minimised on a schedule; user content is never purged here.
+    retention_enabled: bool = True
+    retention_interval_minutes: int = 60
+    retention_execution_payload_days: int = 30   # tool/step arguments and results cleared, log row kept
+    retention_executions_days: int = 365
+    retention_workflow_runs_days: int = 180
+    retention_notifications_read_days: int = 90
+    retention_notifications_days: int = 365
+    retention_search_history_days: int = 180
+    retention_audit_days: int = 730               # 0 keeps audit logs forever
+    retention_sessions_days: int = 30
+    retention_tokens_days: int = 7
+    retention_billing_events_days: int = 400
+
+    # ---- Observability (Phase 8) --------------------------------------------
+    # /metrics (Prometheus). With METRICS_TOKEN set, scrapers must send `Authorization: Bearer <token>`;
+    # without it /metrics is served only to loopback/private-network clients.
+    metrics_enabled: bool = True
+    metrics_token: SecretStr | None = None
+    # OpenTelemetry tracing is on when an OTLP endpoint is set (e.g. http://localhost:4318).
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_service_name: str = "omnidesk-api"
+    otel_sample_ratio: float = 1.0
+
     # ---- Workflow Automation (Phase 5) -------------------------------------
     # The runner lives inside the API process (one `npm run dev` runs everything). Several API processes
     # are safe: runs are claimed with row locks and leases. Set false where a dedicated worker runs it.
@@ -151,13 +200,13 @@ class Settings(BaseSettings):
         return [v.lower() for v in value]
 
     @field_validator("redis_url", "smtp_host", "google_client_id", "github_client_id", "linkedin_client_id",
-                     "ai_reasoning_effort", mode="before")
+                     "ai_reasoning_effort", "otel_exporter_otlp_endpoint", mode="before")
     @classmethod
     def _empty_to_none(cls, value: object) -> object:
         return None if value == "" else value
 
     @field_validator("smtp_password", "google_client_secret", "github_client_secret", "linkedin_client_secret",
-                     "ai_api_key", mode="before")
+                     "ai_api_key", "stripe_secret_key", "stripe_webhook_secret", "metrics_token", mode="before")
     @classmethod
     def _empty_secret_to_none(cls, value: object) -> object:
         return None if value == "" else value
@@ -191,6 +240,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def stripe_enabled(self) -> bool:
+        return bool(self.stripe_secret_key and self.stripe_webhook_secret)
 
     @property
     def google_enabled(self) -> bool:
