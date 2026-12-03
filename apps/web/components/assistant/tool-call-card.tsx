@@ -59,7 +59,7 @@ export function ToolCallCard({ part }: { part: ChatPart }) {
         <JsonView value={part.arguments ?? {}} label="arguments" maxHeight="12rem" />
         {part.error && <p className="text-xs text-danger">{part.error}</p>}
         {part.execution?.error && <p className="text-xs text-danger">{part.execution.error.message}</p>}
-        {part.execution?.result && <ToolResult execution={part.execution} />}
+        {part.execution?.result && <ToolResult execution={part.execution} previewClassName="max-h-96 overflow-y-auto" />}
       </CollapsibleContent>
     </Collapsible>
   );

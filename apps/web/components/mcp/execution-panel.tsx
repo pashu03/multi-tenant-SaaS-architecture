@@ -7,6 +7,8 @@ import { JsonView } from "@/components/common/json-view";
 import { ExecutionStatusBadge, Pill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { describeResult, ResultContext, ResultPreview, resultData } from "./result-view";
 import { errorMessage, messageForCode } from "@/lib/api/errors";
 import type { Execution, ToolContentItem } from "@/lib/api/types";
 import { formatDateTime, formatDuration, humanize } from "@/lib/format";
@@ -19,7 +21,7 @@ function approxBytes(base64: string) {
 
 function ContentItem({ item }: { item: ToolContentItem }) {
   if (item.type === "text" && typeof item.text === "string") {
-    return <JsonView text={item.text} label="text" maxHeight="20rem" />;
+    return <JsonView text={item.text} label="output" maxHeight="20rem" />;
   }
   if ((item.type === "image" || item.type === "audio") && typeof item.data === "string") {
     const mime = item.mimeType ?? item.mime_type ?? "unknown";
@@ -35,23 +37,72 @@ function ContentItem({ item }: { item: ToolContentItem }) {
   return <JsonView value={item} label={item.type || "content"} />;
 }
 
-export function ToolResult({ execution }: { execution: Execution }) {
+function ResultFlags({ execution }: { execution: Execution }) {
+  const result = execution.result;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Pill
+        tone="warning"
+        icon={ShieldAlert}
+        title="Content from an external service. It's shown as plain text and never followed as instructions."
+      >
+        Untrusted tool output
+      </Pill>
+      {result?.is_error && <Pill tone="danger">Tool reported an error</Pill>}
+      {result?.truncated && <Pill tone="neutral">Truncated by gateway</Pill>}
+    </div>
+  );
+}
+
+/** Raw content blocks exactly as returned (text, structured JSON, described binaries). */
+function RawResult({ execution }: { execution: Execution }) {
   const result = execution.result;
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Pill tone="warning" icon={ShieldAlert} title="Content returned by an external MCP server. Treat it as untrusted.">
-          Untrusted tool output
-        </Pill>
-        {result?.is_error && <Pill tone="danger">Tool reported an error</Pill>}
-        {result?.truncated && <Pill tone="neutral">Truncated by gateway</Pill>}
-      </div>
-      {result && result.content.length === 0 && result.structured_content == null && (
-        <p className="text-sm text-muted-foreground">The tool returned no content.</p>
-      )}
       {result?.content.map((item, index) => <ContentItem key={index} item={item} />)}
       {result?.structured_content != null && <JsonView value={result.structured_content} label="structured content" />}
     </div>
+  );
+}
+
+export function ToolResult({ execution, previewClassName }: { execution: Execution; previewClassName?: string }) {
+  const result = execution.result;
+  const data = resultData(execution);
+  const info = data === undefined ? null : describeResult(data);
+  if (result && result.content.length === 0 && result.structured_content == null) {
+    return (
+      <div className="space-y-2">
+        <ResultFlags execution={execution} />
+        <p className="text-sm text-muted-foreground">The tool returned no content.</p>
+      </div>
+    );
+  }
+  if (!info) {
+    return (
+      <div className="space-y-2">
+        <ResultFlags execution={execution} />
+        <RawResult execution={execution} />
+      </div>
+    );
+  }
+  return (
+    <Tabs defaultValue="preview" className="gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TabsList>
+          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="raw">Raw data</TabsTrigger>
+        </TabsList>
+        <ResultFlags execution={execution} />
+      </div>
+      <TabsContent value="preview" className={previewClassName}>
+        <ResultContext.Provider value={execution}>
+          <ResultPreview data={data} info={info} />
+        </ResultContext.Provider>
+      </TabsContent>
+      <TabsContent value="raw">
+        <RawResult execution={execution} />
+      </TabsContent>
+    </Tabs>
   );
 }
 

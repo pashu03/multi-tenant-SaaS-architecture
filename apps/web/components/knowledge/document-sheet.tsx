@@ -31,7 +31,7 @@ import {
 export function DocumentSheet({ documentId, onClose }: { documentId: string | null; onClose: () => void }) {
   return (
     <Sheet open={documentId !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+      <SheetContent side="center" className="gap-0 overflow-y-auto sm:max-w-3xl">
         {documentId && <DocumentBody key={documentId} documentId={documentId} onClose={onClose} />}
       </SheetContent>
     </Sheet>

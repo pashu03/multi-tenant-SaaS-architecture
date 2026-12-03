@@ -68,7 +68,7 @@ export function AgentEditor({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+      <SheetContent side="center" className="gap-0 overflow-y-auto sm:max-w-2xl">
         {open && (
           <EditorBody
             key={agent?.id ?? initial?.name ?? "new"}

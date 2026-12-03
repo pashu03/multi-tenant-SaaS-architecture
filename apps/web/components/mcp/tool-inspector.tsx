@@ -1,7 +1,10 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { humanize } from "@/lib/format";
 import { PERMISSION_REASONS, useWorkspaceContext } from "@/components/app-shell/workspace-context";
 import { JsonView } from "@/components/common/json-view";
 import { AnnotationBadges, Pill, POLICY_LABELS, ReviewStateBadge } from "@/components/common/status";
@@ -48,14 +51,25 @@ export function ToolInspector({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-xl">
-        {tool && <InspectorBody key={tool.id} tool={tool} server={server} connectionId={connectionId} />}
+      <SheetContent side="center" className="gap-0 overflow-y-auto sm:max-w-3xl">
+        {tool && <ToolInspectorBody key={tool.id} tool={tool} server={server} connectionId={connectionId} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function InspectorBody({ tool, server, connectionId }: { tool: McpTool; server?: McpServer; connectionId?: string }) {
+/** The inspector's content; also embedded in an app's popup (with `onBack`) so runs don't stack popups. */
+export function ToolInspectorBody({
+  tool,
+  server,
+  connectionId,
+  onBack,
+}: {
+  tool: McpTool;
+  server?: McpServer;
+  connectionId?: string;
+  onBack?: () => void;
+}) {
   const { workspaceId, can } = useWorkspaceContext();
   const executeMcp = useExecuteTool(workspaceId);
   const executeApp = useExecuteConnectionTool(workspaceId, connectionId ?? "");
@@ -68,11 +82,27 @@ function InspectorBody({ tool, server, connectionId }: { tool: McpTool; server?:
 
   return (
     <>
-      <SheetHeader className="border-b">
-        <SheetTitle className="font-mono text-sm break-all">{tool.qualified_name}</SheetTitle>
-        <SheetDescription>
-          {tool.title ?? tool.name} · from {tool.server_name}
-        </SheetDescription>
+      <SheetHeader className="border-b pr-12">
+        {onBack && (
+          <Button variant="ghost" size="sm" className="-ml-2 w-fit text-muted-foreground" onClick={onBack}>
+            <ArrowLeft /> All actions
+          </Button>
+        )}
+        {viaApp ? (
+          <>
+            <SheetTitle>{tool.title ?? humanize(tool.name)}</SheetTitle>
+            <SheetDescription>
+              {tool.server_name} · <span className="font-mono text-xs">{tool.qualified_name}</span>
+            </SheetDescription>
+          </>
+        ) : (
+          <>
+            <SheetTitle className="font-mono text-sm break-all">{tool.qualified_name}</SheetTitle>
+            <SheetDescription>
+              {tool.title ?? tool.name} · from {tool.server_name}
+            </SheetDescription>
+          </>
+        )}
         <div className="flex flex-wrap gap-1.5 pt-1">
           {!viaApp && <ReviewStateBadge state={tool.review_state} />}
           <Pill tone={tool.enabled ? "success" : "neutral"}>{tool.enabled ? "Enabled" : "Disabled"}</Pill>
@@ -126,7 +156,8 @@ function InspectorBody({ tool, server, connectionId }: { tool: McpTool; server?:
                     if (result.status === "pending_approval")
                       toast.message(viaApp ? "Confirm the action below to run it" : "Execution is awaiting approval");
                     else if (result.status === "failed") toast.error("The tool call failed");
-                    else toast.success("Tool executed");
+                    // App actions open their results in a popup, which is confirmation enough.
+                    else if (!viaApp) toast.success("Tool executed");
                   },
                   onError: (error) => toast.error(errorMessage(error)),
                 },

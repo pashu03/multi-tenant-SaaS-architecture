@@ -113,7 +113,7 @@ export function AdminWorkspaces({ selfId }: { selfId: string }) {
       )}
 
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-lg">
+        <SheetContent side="center" className="gap-0 overflow-y-auto sm:max-w-2xl">
           {selected && <WorkspaceDetail id={selected} selfId={selfId} />}
         </SheetContent>
       </Sheet>

@@ -143,8 +143,83 @@ test("connect Telegram with a bot token, then run one of its actions", async ({ 
   const sheet = page.getByRole("dialog", { name: "Telegram" });
   await expect(sheet).toContainText("Only you can run them");
   await sheet.getByRole("button", { name: "Run" }).click();
-  const runner = page.getByRole("dialog", { name: "telegram__list_chats" });
-  // App actions open straight on the Run form.
+  // Running an action happens inside the same popup (no stacked panels).
+  const runner = page.getByRole("dialog", { name: "List chats" });
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   await runner.getByRole("button", { name: "Run tool" }).click();
-  await expect(runner).toContainText("Sahil");
+  await expect(runner.getByRole("list", { name: "Chats" })).toContainText("Sahil");
+  await expect(runner.getByText('"chats"')).toHaveCount(0); // a readable view, not raw JSON
+  await runner.getByRole("tab", { name: "Raw data" }).click();
+  await expect(runner).toContainText('"name": "Sahil"');
+  await runner.getByRole("button", { name: "All actions" }).click();
+  await expect(page.getByRole("dialog", { name: "Telegram" })).toContainText("Only you can run them");
+});
+
+test("Gmail search results show as an inbox, safely", async ({ page }) => {
+  await mockApi(page);
+  const gmail = {
+    ...telegramConnection, id: "conn-gm", connector_key: "gmail", connector_name: "Gmail", slug: "gmail",
+    account_label: "me@example.com",
+  };
+  const tool = {
+    ...telegramTools[0], id: "gm-tool-1", connection_id: "conn-gm", server_name: "Gmail (me@example.com)",
+    name: "search_emails", qualified_name: "gmail__search_emails", title: "Search emails",
+  };
+  const readTool = { ...tool, id: "gm-tool-2", name: "read_email", qualified_name: "gmail__read_email", title: "Read email" };
+  let readArgs: unknown = null;
+  const messages = [
+    { id: "m1", thread_id: "t1", from: "Dribbble <no-reply@dribbble.com>", to: "me@example.com",
+      subject: "Fitting a Brand Story", date: "Thu, 03 Dec 2026 04:15:58 +0000", snippet: "Plus, FMCG brand loyalty", unread: true },
+    { id: "m2", thread_id: "t2", from: "\"Evil\" <x@evil.test>", to: "me@example.com",
+      subject: "<img src=x onerror=alert(1)> invoice", date: "Mon, 30 Nov 2026 09:00:00 +0000",
+      snippet: "javascript:alert(1)", unread: false },
+  ];
+  await page.route("**/api/v1/integrations/catalog**", (route) => json(route, catalog));
+  await page.route(`**/api/v1/workspaces/${WS_ID}/connections`, (route) => json(route, [gmail]));
+  await page.route(`**/api/v1/workspaces/${WS_ID}/connections/conn-gm/tools`, (route) => json(route, [tool, readTool]));
+  await page.route(`**/api/v1/workspaces/${WS_ID}/connections/conn-gm/tools/gm-tool-2/execute`, (route) => {
+    readArgs = route.request().postDataJSON();
+    const email = { id: "m1", thread_id: "t1", from: "Dribbble <no-reply@dribbble.com>", to: "me@example.com", cc: null,
+      subject: "Fitting a Brand Story", date: "Thu, 03 Dec 2026 04:15:58 +0000", body: "Full newsletter body text.",
+      body_truncated: false, attachments: ["brief.pdf"] };
+    return json(route, {
+      id: "exec-read", server_id: null, connection_id: "conn-gm", server_name: "Gmail (me@example.com)", tool_id: "gm-tool-2",
+      tool_name: "read_email", qualified_name: "gmail__read_email", status: "succeeded", source: "manual", arguments: {},
+      error: null, requested_by: { id: user.id, full_name: user.full_name }, approved_by: null, duration_ms: 300,
+      created_at: "2026-12-03T10:02:00Z", started_at: "2026-12-03T10:02:00Z", finished_at: "2026-12-03T10:02:00Z",
+      result: { is_error: false, truncated: false, structured_content: email, content: [{ type: "text", text: JSON.stringify(email) }] },
+    });
+  });
+  await page.route(`**/api/v1/workspaces/${WS_ID}/connections/conn-gm/tools/gm-tool-1/execute`, (route) =>
+    json(route, {
+      id: "exec-gm", server_id: null, connection_id: "conn-gm", server_name: "Gmail (me@example.com)", tool_id: "gm-tool-1",
+      tool_name: "search_emails", qualified_name: "gmail__search_emails", status: "succeeded", source: "manual",
+      arguments: {}, error: null, requested_by: { id: user.id, full_name: user.full_name }, approved_by: null,
+      duration_ms: 1280, created_at: "2026-12-03T10:01:00Z", started_at: "2026-12-03T10:01:00Z",
+      finished_at: "2026-12-03T10:01:01Z",
+      result: { is_error: false, truncated: false, structured_content: { messages, result_size_estimate: 2 },
+                content: [{ type: "text", text: JSON.stringify({ messages }) }] },
+    }),
+  );
+
+  await page.goto(`/w/${WS_ID}/applications`);
+  await page.getByRole("region", { name: "Your connected apps" }).getByRole("button", { name: "Open" }).click();
+  await page.getByRole("dialog", { name: "Gmail" }).getByRole("listitem").filter({ hasText: "Search emails" })
+    .getByRole("button", { name: "Run" }).click();
+  const results = page.getByRole("dialog", { name: "Search emails" });
+  await results.getByRole("button", { name: "Run tool" }).click();
+  const inbox = results.getByRole("list", { name: "Emails" });
+  await expect(inbox.getByRole("listitem")).toHaveCount(2);
+  await expect(inbox).toContainText("Dribbble");
+  await expect(inbox).toContainText("Fitting a Brand Story");
+  // Hostile content is shown as text, never as markup or a link.
+  await expect(inbox).toContainText("<img src=x onerror=alert(1)> invoice");
+  expect(await page.locator("img[src='x']").count()).toBe(0);
+  expect(await results.locator("a[href^='javascript']").count()).toBe(0);
+  // Expanding a message offers to open it in full: no copying ids between actions.
+  await inbox.getByRole("button", { name: /Fitting a Brand Story/ }).click();
+  await inbox.getByRole("button", { name: "Open full email" }).click();
+  await expect(inbox).toContainText("Full newsletter body text.");
+  await expect(inbox).toContainText("brief.pdf");
+  expect(readArgs).toEqual({ arguments: { message_id: "m1" } });
 });

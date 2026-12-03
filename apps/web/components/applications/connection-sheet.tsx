@@ -7,7 +7,7 @@ import { useWorkspaceContext } from "@/components/app-shell/workspace-context";
 import { RelativeTime } from "@/components/common/relative-time";
 import { TableSkeleton, ErrorState } from "@/components/common/states";
 import { AnnotationBadges, Pill } from "@/components/common/status";
-import { ToolInspector } from "@/components/mcp/tool-inspector";
+import { ToolInspectorBody } from "@/components/mcp/tool-inspector";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -36,7 +36,7 @@ export function ConnectionSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
+      <SheetContent side="center" className="gap-0 overflow-y-auto sm:max-w-3xl">
         {connection && <SheetBody key={connection.id} connection={connection} />}
       </SheetContent>
     </Sheet>
@@ -60,9 +60,20 @@ function SheetBody({ connection }: { connection: Connection }) {
     (a, b) => Number(!a.annotations?.read_only_hint) - Number(!b.annotations?.read_only_hint) || a.name.localeCompare(b.name),
   );
 
+  if (running) {
+    return (
+      <ToolInspectorBody
+        key={running.id}
+        tool={running}
+        connectionId={connection.id}
+        onBack={() => setRunning(null)}
+      />
+    );
+  }
+
   return (
     <>
-      <SheetHeader className="border-b">
+      <SheetHeader className="border-b pr-12">
         <div className="flex items-center gap-3">
           <AppIcon appKey={connection.connector_key} name={connection.connector_name} size="lg" />
           <div className="min-w-0">
@@ -107,7 +118,7 @@ function SheetBody({ connection }: { connection: Connection }) {
         ) : (
           <ul className="divide-y rounded-lg border">
             {sorted.map((tool) => (
-              <li key={tool.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+              <li key={tool.id} className="flex flex-col gap-3 p-3 md:flex-row md:items-center">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium">{tool.title ?? tool.name}</p>
@@ -149,12 +160,6 @@ function SheetBody({ connection }: { connection: Connection }) {
           </ul>
         )}
       </div>
-      <ToolInspector
-        tool={running}
-        connectionId={connection.id}
-        open={running !== null}
-        onOpenChange={(open) => !open && setRunning(null)}
-      />
     </>
   );
 }

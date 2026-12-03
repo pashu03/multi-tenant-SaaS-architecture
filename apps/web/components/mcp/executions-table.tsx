@@ -122,7 +122,7 @@ export function ExecutionsTable({
       )}
 
       <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetContent side="center" className="overflow-y-auto sm:max-w-3xl">
           {selected && (
             <>
               <SheetHeader className="border-b">
